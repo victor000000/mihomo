@@ -2,7 +2,7 @@
 
 Toolkit **0.0.4** manages Windows proxy startup, adapter recovery, Mobile Hotspot/ICS, policy generation and local diagnostics. The Mihomo engine is a separate dependency with its own version. The toolkit uses native Windows networking. The hotspot can retain the `HypoMux` SSID from earlier deployments.
 
-A public clone is sanitized source, not an installed network stack. It contains no engine binary, private runtime configuration, usable proxy credentials or measured guarantee for your hardware. Begin with [development](docs/current/DEVELOPMENT.md) for offline work, or [deployment prerequisites](docs/current/OPERATIONS.md#deployment-prerequisites) for an explicitly planned installation. Never overwrite an existing `runtime/config.yaml` with the template.
+A fresh clone or source ZIP can run the documentation check offline. From the repository root with Python 3.12 installed, run `python tools/Check-Docs.py`. For the full test suite, follow the [development setup](docs/current/DEVELOPMENT.md#dependency-bootstrap). To run the gateway, first supply the engine, private configuration and rule assets described in [deployment prerequisites](docs/current/OPERATIONS.md#deployment-prerequisites). Keep the existing deployment configuration separate from the public template.
 
 ## Choose a workflow
 
@@ -16,7 +16,7 @@ A public clone is sanitized source, not an installed network stack. It contains 
 | Install test dependencies, run CI-equivalent checks or package source | [Development](docs/current/DEVELOPMENT.md) |
 | Review release changes | [0.0.4 release notes](docs/current/RELEASE-0.0.4.md) |
 
-On an already provisioned Windows machine, `start-network.bat --check` captures local status. `start-network.bat` starts processes, requests the registered hotspot task and enables the user proxy; it is an operational change. Neither is part of offline documentation validation.
+On a provisioned machine, run `.\start-network.bat --check` from the repository root in Windows PowerShell to capture local status. `.\start-network.bat` starts helpers, requests the enabled `MihomoHotspot` task and enables the signed-in user’s system proxy after controller readiness. See [startup and recovery](docs/current/OPERATIONS.md#stop-and-autostart-boundaries) before using it after disabling autostart.
 
 Proxy-aware applications enter the mixed proxy on port 7897. The published template binds it to loopback. Native applications that bypass the proxy continue to follow Windows routing. ICS clients use one shared uplink unless their applications explicitly use a reachable proxy/PAC. A separate optional cloud-only tunnel installs destination host routes. See the architecture guide before treating a healthy browser request as evidence for every application.
 

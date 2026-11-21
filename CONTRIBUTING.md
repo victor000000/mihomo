@@ -23,7 +23,7 @@ Default tests must use fixtures, mocks, and temporary files. They must not conta
 
 Use the [development commands](docs/current/DEVELOPMENT.md#checks-and-tests) appropriate to the change. Report actual outcomes, engines, failures, and skips. A source test pass does not establish current network health.
 
-Update the guide that owns the changed behavior rather than repeating instructions across files. Keep current procedures under `docs/current/`, deferred work under `docs/tasks/`, and dated measurements under `docs/verification/`. Follow the [documentation maintenance rules](docs/README.md#maintaining-the-docs).
+Update the [current guide](docs/README.md) that owns the changed behavior. Record release scope in dated release notes and publish only sanitized, reproducible source verification under `docs/verification/`. Keep deployment receipts and task notes outside the source archive. Follow the [documentation maintenance rules](docs/README.md#maintaining-the-docs).
 
 ## Documentation review
 

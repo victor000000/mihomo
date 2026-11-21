@@ -6,4 +6,4 @@
 - The PAC server reads the active rules file relative to its checkout so it also works from other installation paths. The generated copy is recorded under `state/`.
 - The published development guide documents extraction validation and staging new files before packaging. The operations guide documents headless health checks and local diagnostic reports.
 
-See the [development guide](DEVELOPMENT.md#packaging-and-ci) for offline release checks and the [operations guide](OPERATIONS.md#health-checks) for live network verification.
+To verify this version before publication, follow the [release handoff](DEVELOPMENT.md#release-handoff) and validate the exact ZIP built from the reviewed checkout. A source upgrade leaves private gateway configuration and saved selections under operator control. For a planned live activation, follow the [deployment prerequisites](OPERATIONS.md#deployment-prerequisites), [rollback procedure](OPERATIONS.md#rollback) and [health checks](OPERATIONS.md#health-checks).

@@ -8,9 +8,9 @@ These are operator procedures for an already reviewed deployment. Examples below
 
 A clone or source archive needs separate provisioning: a compatible `runtime/mihomo.exe`, private `runtime/config.yaml`, its rule/provider/data assets, useful upstream credentials, reviewed hardware identities and addressing, and suitable Windows hotspot/ICS hardware. The public template and dummy credentials do not provide those assets.
 
-Use Windows PowerShell 5.1 for WinRT hotspot code and install PowerShell 7 for supervisor/PAC launchers. Review paths before installation: the supervisor contains a machine-specific runtime path; dispatch startup expects a bundled Windows Python under the user cache; optional WSL telemetry has its own distribution and project paths. Reusing this machine's configuration is not hardware provisioning. See [configuration](CONFIGURATION.md).
+Use Windows PowerShell 5.1 for WinRT hotspot code and PowerShell 7 for the supervisor and PAC launchers. Check the runtime directory in the [supervisor](../../runtime/mihomo-supervisor.ps1) against the intended installation. Enabled adaptive dispatch expects its Windows Python at the path in [Start-AdaptiveDispatch.ps1](../../tools/Start-AdaptiveDispatch.ps1). Optional WSL telemetry has separate distribution and project paths. If the auxiliary tunnel is enabled, provision its main-core egress listener as described in [configuration](CONFIGURATION.md#listeners-and-exposure). Live health probes also require `curl.exe`.
 
-Only after that review, register startup as the intended interactive user through `autostart-on.bat`; it requests elevation and registers/starts recovery, hotspot and enabled cloud-tunnel tasks. `start-network.bat` ensures the supervisor, requests the registered hotspot task and enables the user proxy. Capture before/after state and application acceptance in an agreed maintenance window.
+From the repository root in the intended user’s interactive Windows session, `.\autostart-on.bat` requests elevation, installs logon launchers and registers and starts the recovery, hotspot and enabled cloud-tunnel tasks. Registration takes effect immediately. Capture baseline status before registration. Once the hotspot task is present and enabled, `.\start-network.bat` starts the gateway and configures that user’s proxy. Check `.\start-network.bat --check` and a representative application after startup.
 
 ## Command effects
 
@@ -37,7 +37,9 @@ powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -File .\src\hotspo
 
 ## Stop and autostart boundaries
 
-Autostart-off disables future task starts and backs up logon launchers; it does not stop already running processes. Stop matches this project's runtime engine path, including the auxiliary core, but does not necessarily stop its watcher. An enabled watcher may recreate its child. Plan coordinated auxiliary shutdown through its policy/task lifecycle before stopping cores when needed. A hostname/IP host-route tunnel is separate from the Windows user proxy.
+`.\autostart-off.bat` backs up the toolkit’s current logon launchers and disables its hotspot, adapter-recovery and cloud-tunnel tasks. Existing processes keep running. On upgrades, inspect Task Scheduler for legacy entries such as `MihomoSplitter` separately. Manual startup requests `MihomoHotspot` before it checks controller readiness. A missing or disabled task can therefore leave helpers running after startup reports an error. Use `.\start-network.bat --check` to inspect that state. To restore the registered startup configuration, run `.\autostart-on.bat` as the intended user before retrying startup.
+
+`.\stop-network.bat` matches engines at the project’s runtime executable path, including the auxiliary core. An enabled tunnel watcher can recreate its child. Coordinate the watcher’s task and policy before a planned shutdown.
 
 Do not stop adapters, clear caches, reload all rules or restart trading/data terminals just because an application is slow. Inspect active owners and actual sockets first. Provider applications retain sole control over request allocation, protected keys and terminal recovery; this toolkit's diagnostics are not request permission.
 
@@ -51,7 +53,7 @@ conhost.exe --headless powershell.exe -NoProfile -NonInteractive -File .\tools\T
 
 Use `-Quick` to skip the hotspot-address check. `-TimeoutSec` and `-WarnWindowMin` both default to 15. The exit codes are 0 for healthy, 1 for degraded and 2 for unhealthy. A 401 or 403 confirms an HTTP response. Confirm signed-in functionality separately. The curl helper runs with certificate-revocation checks disabled.
 
-Each completed run saves a JSON report in `state/network-health/` with its run ID, UTC start and completion times, elapsed milliseconds, probe options, verdict and individual checks. Retention keeps the latest 60 reports. Use the file for headless local captures. Reports may contain host, adapter and route details. Share a redacted summary when publishing findings.
+Reports in `state/network-health/` include `runId`, `startedUtc`, `completedUtc`, `exitCode`, `verdict` and individual checks. When launching through `conhost.exe`, read `exitCode` from the report matching the run interval. If saving fails, the script warns and still emits the payload with `-Json`. Retention keeps the latest 60 reports. Keep raw reports local and share only redacted summaries.
 
 The continuous observer writes `state/network-diagnostics/latest-probes.txt`. Each row shows the curl exit status and, when available, the HTTP status and DNS, connection, TLS, first-byte and total times in seconds.
 
@@ -61,7 +63,7 @@ Recovery markers are accepted only for the same configuration hash, nonfuture ti
 
 First preserve the current private YAML, relevant provider assets, selector state and source policy. Inspect actual ICS ownership and avoid generated provider members that conflict with a reserved shared link. `initialEligible` affects weights, not exclusion. Neither builder validates live throughput or preserves every manual exclusion.
 
-Candidate preparation writes local files only; use an explicit private input and unique output directory:
+The full builder expects a provisioned input with the Tokyo and LA base nodes and every remote transport named by `adapterProxySources` in the [dispatch policy](../../config/dispatch-policy.json). The public template omits some of these transport definitions. A missing source or target stops generation before any reload. Use the [offline fixture tests](DEVELOPMENT.md#safe-configuration-examples) for a fresh clone. To prepare a deployment candidate, supply the reviewed private input and a new local output directory.
 
 ```powershell
 $review = Join-Path .\state ('policy-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
@@ -84,7 +86,9 @@ The helper sets `LOCAL` to `DISPATCH` and checks Google, Lingoda and model-API t
 
 ## Rollback
 
-Activation error handling restores the prior file and attempts selector restoration. The detached guard restores after timeout only if the current file still has that candidate's expected hash; it refuses to overwrite a later configuration. Marker existence disarms it. Inspect the specific backup, sidecar and guard log rather than assuming every selector restore succeeded.
+Run one activation at a time. Before reloading, record each affected fallback group’s effective member (`now`) and explicit pin (`fixed`) privately. The [activation handler](../../tools/Activate-Mihomo.ps1) restores its backup on failure even if another activation has since changed the file. The [detached guard](../../tools/Mihomo-RollbackGuard.ps1) checks the candidate hash before restoring after a timeout. Either a success marker or a handled-rollback marker disarms the guard. Read the marker contents and the log for that activation.
+
+Both restore paths replay the saved effective member. That can pin a previously automatic fallback. After rollback, read back each affected group from the controller. For a fallback originally on automatic selection, clear the restored pin with `DELETE /proxies/<group>`. For an originally pinned group, restore its recorded member. Verify `fixed`, then make a fresh application request through the expected route.
 
 For later rollback, review the backup against subsequent changes, then pass that specific absolute backup path to `Activate-Mihomo.ps1 -Candidate` without broad preference flags. It creates another backup and runs acceptance again. Restoring old whole-config snapshots can erase newer application rules. A source/Git bundle excludes private deployment state and cannot serve as a runtime rollback.
 

@@ -10,15 +10,16 @@ CI uses Windows PowerShell 5.1 and PowerShell 7, Python 3.12 on Windows/Linux, N
 
 ## Dependency bootstrap
 
-Use installed interpreters in a development environment. These commands acquire dependencies; they are distinct from offline test execution:
+From the repository root in Windows PowerShell, install the pinned dependencies. The first run needs access to PowerShell Gallery and the Python package index. Set up Git for Windows when building from a Git checkout, and put Node 22 on `PATH` for dashboard and archive checks.
 
 ```powershell
 powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File .\tools\Initialize-TestEnvironment.ps1
 python -m venv .tools/python
-.\.tools\python\Scripts\python.exe -m pip install -r tests/requirements.txt
+$env:Path = (Resolve-Path .\.tools\python\Scripts).Path + ';' + $env:Path
+python -m pip install -r tests/requirements.txt
 ```
 
-Activate that virtual environment or use its explicit interpreter for Python commands below. Bootstrap puts exact Pester under `.tools/Modules`; the runner does not silently download it. Do not install dependencies globally or run extracted untrusted source as an installer. Match caller engines and preserve UTF-8/BOM where Windows PowerShell 5.1 requires it.
+Keep this PowerShell session for validation, or put the same virtual environment first on `PATH` in the next session. The archive validator invokes `python` and `node` by name. Both PowerShell engines use Pester 5.5.0 from `.tools/Modules`. For the Go job, populate the module cache once with `go -C tools/cache-sanitize mod download` before disconnecting.
 
 ## Checks and tests
 
@@ -34,7 +35,7 @@ python -m unittest discover -s tests/gateway -p "test_*.py"
 node --test tests/web/dashboard.test.cjs
 ```
 
-Run the Go component from `tools/cache-sanitize`: `go test ./...`. Its first module download requires network; cached dependency execution uses synthetic databases. The sanitizer's CLI help is `go run . -h`; do not substitute a live database to validate it.
+From the repository root, run `go -C tools/cache-sanitize test ./...` to exercise synthetic databases. `go -C tools/cache-sanitize run . -h` prints the CLI options.
 
 Pester excludes `Machine` by default. `-IncludeMachine` explicitly opts into machine-dependent operations and is not part of source CI. Use `-Path` for focused files/directories, `-Verbosity Detailed` for diagnosis and `-ResultsPath` for unique artifacts. The runner rejects missing dependencies, empty discovery, container/setup errors and missing XML. Per-engine results go under `artifacts/test-results/`; do not race two runs targeting the same result path.
 
@@ -42,10 +43,12 @@ Repository audits cover PowerShell syntax, secrets, HTML structure and control c
 
 ## Safe configuration examples
 
-The comparison command reads supplied files only:
+The public template supports a read-only comparison. The multi-WAN and dispatch fixtures exercise generation with synthetic inputs, including the missing-transport error path. These commands also work from a fresh clone with the Python dependencies installed.
 
 ```powershell
 python tools/Attest-Config.py config/mihomo-config.template.yaml config/mihomo-config.template.yaml
+python -m unittest discover -s tests/gateway -p "test_multiwan.py"
+python -m unittest discover -s tests/gateway -p "test_adaptive_dispatch.py"
 python tools/Attest-Config.py --help
 python tools/Build-MultiWanConfig.py --help
 python tools/AdaptiveDispatch.py --help
@@ -62,8 +65,12 @@ pwsh -NoProfile -NonInteractive -WindowStyle Hidden -File .\tools\Test-SourceBun
 
 The builder writes `artifacts/mihomo-toolkit.zip` by default. Use `-OutputPath` for another destination and `-Force` to replace an existing file. From a Git checkout, it packages tracked source paths using their working-tree contents. Stage new source files before building and check the diff before packaging for publication. From an extracted source tree, the builder uses the maintained source inventory.
 
-The archive includes VERSION and a SHA-256 manifest covering every payload file. The validator checks the complete file list, version, hashes and required policies, then runs repository audits, Pester, Python and dashboard tests in an isolated extraction. Python and Node must be available in that Windows shell. The validator copies Pester from the pinned development install. To validate a bundle built to a custom path, place it at `artifacts/mihomo-toolkit.zip` in the checkout passed to the validator.
+The archive includes `VERSION` and `source-manifest.json` with a SHA-256 hash for each payload file. The validator reads `artifacts/mihomo-toolkit.zip` under `-RepositoryRoot`, verifies the version, exact file list, hashes and required policies, then runs repository audits, Pester, Python and dashboard checks in a temporary extraction. It copies the pinned Pester installation from that repository root and writes `artifacts/test-results/source-export-7.xml` there. Use the default ZIP path in a disposable release checkout to validate the file you intend to publish.
 
 [CI](../../.github/workflows/ci.yml) runs both PowerShell engines, Python and Go on Windows/Linux, and dashboard tests; the PowerShell 7 job validates the source archive. It explicitly bootstraps dependencies, uploads result XML and publishes a sanitized source artifact. Repository permissions are read-only. There is no automated deployment/CD target and no live application acceptance test.
 
-`Backup-Repo.ps1` makes a Git bundle of committed refs and history with retention. See the [operations guide](OPERATIONS.md#rollback) for runtime backups. [VERSION](../../VERSION) identifies the toolkit release independently of the engine. [Toolkit release notes](RELEASE-0.0.4.md)
+## Release handoff
+
+1. Prepare an isolated checkout. Match [VERSION](../../VERSION), the README and the [toolkit release notes](RELEASE-0.0.4.md). Stage the intended new source files. Review both `git diff --cached` and `git diff` because packaging reads the working copy of tracked files. Keep private runtime configuration, health reports and local receipts outside the release.
+2. Run the checks above and build and validate the source ZIP from that checkout. For a repeat build in the same checkout, pass `-Force` to `Build-SourceBundle.ps1` to replace the previous archive, then rerun the validator. Its XML and the per-engine XML are written under `artifacts/test-results/`.
+3. Give the release owner the reviewed revision and validation summary. CI uploads the source ZIP as `mihomo-toolkit-source`. Publishing a GitHub release or deploying to a gateway is a separate owner action. A previous validated ZIP restores toolkit source. Use the [operations recovery steps](OPERATIONS.md#rollback) for private gateway state.
