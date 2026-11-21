@@ -53,6 +53,8 @@ Use `-Quick` to skip the hotspot-address check. `-TimeoutSec` and `-WarnWindowMi
 
 Each completed run saves a JSON report in `state/network-health/` with its run ID, UTC start and completion times, elapsed milliseconds, probe options, verdict and individual checks. Retention keeps the latest 60 reports. Use the file for headless local captures. Reports may contain host, adapter and route details. Share a redacted summary when publishing findings.
 
+The continuous observer writes `state/network-diagnostics/latest-probes.txt`. Each row shows the curl exit status and, when available, the HTTP status and DNS, connection, TLS, first-byte and total times in seconds.
+
 Recovery markers are accepted only for the same configuration hash, nonfuture time and recorded successful egress/application/sharing evidence. Historical log warnings remain; they are not erased to obtain a healthy verdict. Browser rendering, WebRTC, broker sessions and fresh provider data require their own acceptance.
 
 ## Routing changes
