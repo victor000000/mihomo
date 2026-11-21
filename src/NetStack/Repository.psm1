@@ -1,14 +1,19 @@
 ﻿function Get-RepositoryFile {
     [CmdletBinding()]
     [OutputType([string[]])]
-    param([Parameter(Mandatory)] [string] $Root, [switch] $WithoutGit)
+    param([Parameter(Mandatory)] [string] $Root, [switch] $WithoutGit, [switch] $TrackedOnly)
 
     $Root = (Resolve-Path -LiteralPath $Root).Path
-    $git = if (-not $WithoutGit) { Get-Command git -ErrorAction SilentlyContinue }
+    $checkout = Test-Path -LiteralPath (Join-Path $Root '.git')
+    $git = if (-not $WithoutGit -and (-not $TrackedOnly -or $checkout)) {
+        Get-Command git -ErrorAction SilentlyContinue
+    }
     if ($git) {
         $code = 1
+        $options = @('--cached')
+        if (-not $TrackedOnly) { $options += @('--others', '--exclude-standard') }
         try {
-            $paths = @(& $git.Source -C $Root -c core.quotePath=false ls-files --cached --others --exclude-standard 2>$null)
+            $paths = @(& $git.Source -C $Root -c core.quotePath=false ls-files @options 2>$null)
             $code = $LASTEXITCODE
         } catch { $paths = @() }
         if ($code -eq 0) {
@@ -16,6 +21,9 @@
                 $_ -and (Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf)
             } | Sort-Object -Unique)
         }
+    }
+    if ($checkout -and $TrackedOnly -and -not $WithoutGit) {
+        throw 'Could not read the tracked source inventory for this checkout.'
     }
 
     # A source export may not have Git. Never recursively walk the deployment:

@@ -28,7 +28,7 @@ The optional core `/ui/` dashboard on port 9097 is distinct from this toolkit's 
 
 ## PAC and controller surfaces
 
-[Serve-Pac.ps1](../../tools/Serve-Pac.ps1) serves generated PAC on port 8080 and writes the inspectable `tools/proxy.pac`. Private/loopback and selected direct/local domains resolve to DIRECT; other requests advertise `PROXY 192.168.137.1:7897; DIRECT`. The helper derives current rules from the local core and merges its base domain list. This is application opt-in and can bypass the proxy; LAN address changes require review.
+[Serve-Pac.ps1](../../tools/Serve-Pac.ps1) serves the generated PAC on port 8080 and saves a local copy in `state/proxy.pac`. It reads DIRECT and LOCAL domain entries from the checkout's `runtime/config.yaml` and merges its built-in domain list. Private and loopback hosts also use DIRECT. Other requests advertise `PROXY 192.168.137.1:7897; DIRECT`. Applications opt in by configuring the PAC URL. Review the advertised address when the LAN topology changes.
 
 Mihomo controller reads include `/version`, `/configs`, `/proxies`, `/connections` and DNS queries used by helpers. Selector PUTs and configuration reload PUTs are mutations; the toolkit uses them for owned allocation and guarded activation. This project wraps the installed engine's API; it does not define the engine's entire API contract. Keep the controller private and do not expose diagnostic data as a public service.
 
@@ -45,6 +45,8 @@ Provider applications own request admission, global concurrency, receipt/body ha
 ## Evidence durability
 
 Configuration/selection backups and diagnostics live in private `state/` and runtime paths. Source bundles contain a SHA-256 manifest, toolkit VERSION and sanitized source; they exclude private state, binaries and deployment credentials. A Git bundle captures committed history/refs, not private runtime or uncommitted work. Each has a different recovery purpose.
+
+The [network health command](OPERATIONS.md#health-checks) saves a complete local JSON report for each completed run. Schema version 1 adds `runId`, `startedUtc`, `completedUtc`, `durationMs`, `exitCode` and `probeOptions` to the existing verdict, local `checked` timestamp, host, summary and checks.
 
 Dated release validation records establish only the source/check commands recorded at that commit. Never infer production uptime, broker authentication, synchronized quotes, economic correctness or physical-adapter throughput from a unit-test count or successful source CI.
 

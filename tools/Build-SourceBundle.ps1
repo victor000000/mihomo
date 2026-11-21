@@ -9,9 +9,10 @@ $ErrorActionPreference = 'Stop'
 $RepositoryRoot = (Resolve-Path -LiteralPath $RepositoryRoot).Path
 if (-not $OutputPath) { $OutputPath = Join-Path $RepositoryRoot 'artifacts\mihomo-toolkit.zip' }
 $OutputPath = [IO.Path]::GetFullPath($OutputPath)
+if (Test-Path -LiteralPath $OutputPath -PathType Container) { throw 'Output path must be a file.' }
 if ((Test-Path -LiteralPath $OutputPath) -and -not $Force) { throw 'Output already exists; use -Force to replace the source bundle.' }
 Import-Module (Join-Path $PSScriptRoot '..\src\NetStack\Repository.psm1') -Force
-$paths = @(Get-RepositoryFile -Root $RepositoryRoot | Where-Object {
+$paths = @(Get-RepositoryFile -Root $RepositoryRoot -TrackedOnly | Where-Object {
     $_ -match '^(src|tools|tests|docs|web|archive)[\\/]' -or
     $_ -match '^[^\\/]+\.(bat|ps1|md|mobileconfig)$' -or
     $_ -in @('VERSION', '.gitignore', '.gitattributes', 'runtime\mihomo-supervisor.ps1',
@@ -46,7 +47,7 @@ try {
     $temporaryArchive = "$OutputPath.$([guid]::NewGuid().ToString('N')).tmp"
     try {
         [IO.Compression.ZipFile]::CreateFromDirectory($stage, $temporaryArchive)
-        Move-Item -LiteralPath $temporaryArchive -Destination $OutputPath -Force
+        Move-Item -LiteralPath $temporaryArchive -Destination $OutputPath -Force:$Force
     } finally { if (Test-Path -LiteralPath $temporaryArchive) { Remove-Item -LiteralPath $temporaryArchive -Force } }
     [pscustomobject]@{ Path = $OutputPath; Files = $paths.Count; DeploymentReady = $false }
 } finally {

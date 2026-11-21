@@ -1,6 +1,6 @@
 # Mihomo native networking toolkit
 
-Toolkit **0.0.3** manages Windows proxy startup, adapter recovery, Mobile Hotspot/ICS, policy generation and local diagnostics. The Mihomo engine is a separate dependency with its own version. The supported architecture is native Windows networking; the hotspot SSID `HypoMux` is a retained name, not a requirement to run the retired HypoMux engine or an OMR VM.
+Toolkit **0.0.4** manages Windows proxy startup, adapter recovery, Mobile Hotspot/ICS, policy generation and local diagnostics. The Mihomo engine is a separate dependency with its own version. The toolkit uses native Windows networking. The hotspot can retain the `HypoMux` SSID from earlier deployments.
 
 A public clone is sanitized source, not an installed network stack. It contains no engine binary, private runtime configuration, usable proxy credentials or measured guarantee for your hardware. Begin with [development](docs/current/DEVELOPMENT.md) for offline work, or [deployment prerequisites](docs/current/OPERATIONS.md#deployment-prerequisites) for an explicitly planned installation. Never overwrite an existing `runtime/config.yaml` with the template.
 
@@ -14,7 +14,7 @@ A public clone is sanitized source, not an installed network stack. It contains 
 | Understand allocation and health hysteresis | [Dispatch](docs/current/DISPATCH.md) |
 | Interpret dashboard/API, logs and configuration fingerprints | [Contracts and provenance](docs/current/CONTRACTS.md) |
 | Install test dependencies, run CI-equivalent checks or package source | [Development](docs/current/DEVELOPMENT.md) |
-| Review release scope and validation limits | [0.0.3 review](docs/current/RELEASE-0.0.3.md) |
+| Review release changes | [0.0.4 release notes](docs/current/RELEASE-0.0.4.md) |
 
 On an already provisioned Windows machine, `start-network.bat --check` captures local status. `start-network.bat` starts processes, requests the registered hotspot task and enables the user proxy; it is an operational change. Neither is part of offline documentation validation.
 

@@ -48,3 +48,36 @@ Describe 'Verified recovery health baseline' {
   @(Get-Content $log).Count | Should -Be 2
  }
 }
+
+Describe 'Network health report history' {
+ It 'persists a complete failed report and rotates only older health reports' {
+  $history = Join-Path $TestDrive 'health'
+  $null = New-Item -ItemType Directory -Path $history
+  $unrelated = Join-Path $history 'operator-note.json'
+  '{}' | Set-Content -LiteralPath $unrelated
+  foreach ($index in 1..60) {
+   $name = '20240101-010000-{0:000}-12.json' -f $index
+   $file = Join-Path $history $name
+   '{}' | Set-Content -LiteralPath $file
+   [IO.File]::SetLastWriteTimeUtc($file, [datetime]::UtcNow.AddDays(-1))
+  }
+  $report = [pscustomobject]@{
+   runId = [guid]::NewGuid().ToString('N')
+   verdict = 'UNHEALTHY'
+   exitCode = 2
+   checks = @([pscustomobject]@{ Name = 'proxy'; Status = 'fail' })
+  }
+
+  Save-NetworkHealthReport -Directory $history -Report $report
+
+  $files = @(Get-ChildItem -LiteralPath $history -File -Filter '*.json')
+  $files.Count | Should -Be 61
+  Test-Path -LiteralPath $unrelated | Should -BeTrue
+  Test-Path -LiteralPath (Join-Path $history '20240101-010000-001-12.json') | Should -BeFalse
+  $saved = Get-Content -LiteralPath ($files | Where-Object Name -Like "*-$($report.runId).json").FullName -Raw | ConvertFrom-Json
+  $saved.verdict | Should -Be 'UNHEALTHY'
+  $saved.exitCode | Should -Be 2
+  $saved.checks[0].Status | Should -Be 'fail'
+  @(Get-ChildItem -LiteralPath $history -File -Filter '*.tmp').Count | Should -Be 0
+ }
+}

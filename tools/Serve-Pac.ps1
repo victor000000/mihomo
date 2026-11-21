@@ -4,7 +4,7 @@
 #  The PAC is rebuilt from the current mihomo rules on every request (with the
 #  fixed domestic/WeChat base list merged in), so whenever mihomo's DIRECT /
 #  LOCAL rules change, the iPhone's PAC follows automatically. The generated
-#  file is also written to tools\proxy.pac for inspection and versioning.
+#  file is also written to state\proxy.pac for local inspection.
 #
 #  Routing model:
 #    - private/loopback hosts                  -> DIRECT
@@ -17,17 +17,15 @@
 #
 #  Raw TcpListener on purpose: HttpListener needs a URL ACL (admin) for
 #  non-loopback binds; this needs no elevation. Single instance via port guard.
-#  Started hidden at logon by Mihomo-PacServer.vbs (Startup folder).
+#  Started headlessly by the Mihomo logon entry point.
 # =============================================================================
-$ErrorActionPreference = 'Continue'
+[CmdletBinding()]
+param([switch] $FunctionsOnly)
+
 $root=Split-Path $PSScriptRoot -Parent
-Import-Module "$root\src\NetStack\RebootTrace.psm1" -Force
-$trace=New-RebootTrace $root 'pac-server'
-
-
-$pacPath  = Join-Path $PSScriptRoot '..\state\proxy.pac'
-$logPath  = Join-Path $PSScriptRoot '..\state\pac-server.log'
-$mihomoCfg = 'C:\Users\victo\mihomo\runtime\config.yaml'
+$pacPath   = Join-Path $root 'state\proxy.pac'
+$logPath   = Join-Path $root 'state\pac-server.log'
+$mihomoCfg = Join-Path $root 'runtime\config.yaml'
 $port     = 8080
 
 $baseDirect = @(
@@ -101,6 +99,10 @@ function FindProxyForURL(url, host) {
     return $pac
 }
 
+if ($FunctionsOnly) { return }
+$ErrorActionPreference = 'Continue'
+Import-Module "$root\src\NetStack\RebootTrace.psm1" -Force
+$trace = New-RebootTrace $root 'pac-server'
 if (-not (Test-Path -LiteralPath $mihomoCfg)) { Log "warning: mihomo config not found at $mihomoCfg (base list only)" }
 
 $inUse = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue

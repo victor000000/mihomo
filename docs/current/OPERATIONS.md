@@ -46,10 +46,12 @@ Do not stop adapters, clear caches, reload all rules or restart trading/data ter
 This command contacts external endpoints and writes evidence:
 
 ```powershell
-powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -File .\tools\Test-NetworkHealth.ps1 -Quick -Json
+conhost.exe --headless powershell.exe -NoProfile -NonInteractive -File .\tools\Test-NetworkHealth.ps1 -Json
 ```
 
-`-Quick` still sends probes; it skips an extra hotspot-address check. Other options include `-TimeoutSec` (15), `-WarnWindowMin` (15); `-FunctionsOnly` is used by offline tests. Exit codes are 0 healthy, 1 degraded, 2 unhealthy. Read individual checks and timestamps. A 401/403 can establish transport response without authenticated app usability. The curl helper uses `--ssl-no-revoke`, so this is not full certificate-revocation verification.
+Use `-Quick` to skip the hotspot-address check. `-TimeoutSec` and `-WarnWindowMin` both default to 15. The exit codes are 0 for healthy, 1 for degraded and 2 for unhealthy. A 401 or 403 confirms an HTTP response. Confirm signed-in functionality separately. The curl helper runs with certificate-revocation checks disabled.
+
+Each completed run saves a JSON report in `state/network-health/` with its run ID, UTC start and completion times, elapsed milliseconds, probe options, verdict and individual checks. Retention keeps the latest 60 reports. Use the file for headless local captures. Reports may contain host, adapter and route details. Share a redacted summary when publishing findings.
 
 Recovery markers are accepted only for the same configuration hash, nonfuture time and recorded successful egress/application/sharing evidence. Historical log warnings remain; they are not erased to obtain a healthy verdict. Browser rendering, WebRTC, broker sessions and fresh provider data require their own acceptance.
 

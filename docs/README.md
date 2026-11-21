@@ -12,7 +12,8 @@ The maintained source documentation describes the published implementation. Comm
 | [Contracts and provenance](current/CONTRACTS.md) | Dashboard API, file contracts, passive telemetry and evidence interpretation |
 | [Development](current/DEVELOPMENT.md) | Dependencies, offline checks, tests, source export and CI |
 | [Contributing](../CONTRIBUTING.md) | Ownership, privacy and review expectations |
-| [0.0.3 review](current/RELEASE-0.0.3.md) | Release design and implementation scope |
+| [0.0.4 release notes](current/RELEASE-0.0.4.md) | Source packaging and health report changes |
+| [0.0.3 review](current/RELEASE-0.0.3.md) | Previous release design and implementation scope |
 | [Release verification](verification/2026-11-07-toolkit-0.0.3-publication.md) | Dated source validation, not current machine health |
 | [Documentation audit](verification/2026-11-07-documentation-audit.md) | Coverage, source/private disposition, validation and unresolved gaps |
 

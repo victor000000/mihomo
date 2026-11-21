@@ -12,7 +12,25 @@ try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $workspace 'artifacts/mihomo-toolkit.zip'), $export)
     if ((Get-Content (Join-Path $export 'VERSION') -Raw).Trim() -ne (Get-Content (Join-Path $workspace 'VERSION') -Raw).Trim()) { throw 'Packaged toolkit version mismatch.' }
-    $manifest = Get-Content (Join-Path $export 'source-manifest.json') -Raw | ConvertFrom-Json
+    $manifest = ConvertFrom-Json -InputObject (Get-Content -LiteralPath (Join-Path $export 'source-manifest.json') -Raw)
+    $manifestPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($entry in $manifest) {
+        $path = [string]$entry.path
+        $segments = $path.Split('/')
+        if ($path -match '[:\\]' -or $segments -contains '' -or $segments -contains '.' -or
+            $segments -contains '..' -or -not $manifestPaths.Add($path)) {
+            throw 'Invalid or duplicate source manifest path.'
+        }
+    }
+    $archivePaths = @(
+        Get-ChildItem -LiteralPath $export -File -Recurse -Force | ForEach-Object {
+            $relative = $_.FullName.Substring($export.Length + 1).Replace('\', '/')
+            if ($relative -ne 'source-manifest.json') { $relative }
+        }
+    )
+    if (-not $manifestPaths.SetEquals([string[]]$archivePaths)) {
+        throw 'Source manifest does not match the archive contents.'
+    }
     foreach ($entry in $manifest) {
         if ((Get-FileHash -LiteralPath (Join-Path $export $entry.path) -Algorithm SHA256).Hash -ne $entry.sha256) {
             throw 'Packaged source checksum mismatch.'
