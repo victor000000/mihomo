@@ -1,12 +1,14 @@
 # Development and CI
 
+> Native workspace scope (reviewed 2026-11-07): these canonical interfaces are reconciled with the sanitized toolkit source. This working tree also contains pending implementation and private deployment evidence. Runtime state is unverified here; source CI does not certify this checkout. See the native scope notes in Development and the documentation index.
+
 [Documentation index](../README.md) · [Contributing](../../CONTRIBUTING.md)
 
 ## Source map and platform requirements
 
 Root wrappers preserve operator entry points. `src/NetStack/` owns shared policy/state/recovery helpers; `src/hotspot/` owns WinRT/ICS operations; `src/dashboard/` and `web/` own the local collector/server/UI. `tools/` contains generation, activation, diagnostics and scheduling helpers. `runtime/mihomo-supervisor.ps1` is source; other runtime assets are private deployment inputs.
 
-CI uses Windows PowerShell 5.1 and PowerShell 7, Python 3.12 on Windows/Linux, Node 22, and Go selected from `tools/cache-sanitize/go.mod` (minimum 1.23). PyYAML is pinned in [requirements.txt](../../tests/requirements.txt); Pester is pinned to 5.5.0 in [Dependencies.psd1](../../tests/Dependencies.psd1). Native Windows is required for Pester/WinRT behavior; Linux alone cannot certify it. Passive observer tests depend on Linux `fcntl` and are explicitly skipped on native Windows.
+CI uses Windows PowerShell 5.1 and PowerShell 7, Python 3.12 on Windows and Linux, Node 22 on Windows, and Go on Linux selected from `tools/cache-sanitize/go.mod` (minimum 1.23). PyYAML is pinned in [requirements.txt](../../tests/requirements.txt); Pester is pinned to 5.5.0 in [Dependencies.psd1](../../tests/Dependencies.psd1). Native Windows is required for Pester/WinRT behavior; Linux alone cannot certify it. Passive observer tests depend on Linux `fcntl` and are explicitly skipped on native Windows.
 
 ## Dependency bootstrap
 
@@ -38,7 +40,7 @@ Run the Go component from `tools/cache-sanitize`: `go test ./...`. Its first mod
 
 Pester excludes `Machine` by default. `-IncludeMachine` explicitly opts into machine-dependent operations and is not part of source CI. Use `-Path` for focused files/directories, `-Verbosity Detailed` for diagnosis and `-ResultsPath` for unique artifacts. The runner rejects missing dependencies, empty discovery, container/setup errors and missing XML. Per-engine results go under `artifacts/test-results/`; do not race two runs targeting the same result path.
 
-Repository audits cover PowerShell syntax, secrets, HTML structure and control characters. Inspect skipped checks and exit status; no gate should be waived just to turn CI green. The [Markdown checker](../../tools/Check-Docs.py) validates inline local links/anchors in root Markdown and `docs/`, excluding fenced examples. It neither fetches external URLs nor checks reference-style links or HTML; review those manually. Its fixture tests are included by Python discovery. `--current-only` explicitly narrows review to root/index/current guides when assessing a native workspace with historical records; it does not replace the all-document default in publication CI.
+Repository audits cover PowerShell syntax, secrets, HTML structure and control characters. Inspect skipped checks and exit status; no gate should be waived just to turn CI green. The [Markdown checker](../../tools/Check-Docs.py) validates inline local links/anchors in root Markdown and `docs/`, excluding fenced examples. It neither fetches external URLs nor checks reference-style links or HTML; review those manually. Its fixture tests are included by Python discovery.
 
 ## Safe configuration examples
 
@@ -60,8 +62,8 @@ pwsh -NoProfile -NonInteractive -WindowStyle Hidden -File .\tools\Build-SourceBu
 pwsh -NoProfile -NonInteractive -WindowStyle Hidden -File .\tools\Test-SourceBundle.ps1
 ```
 
-The builder writes `artifacts/mihomo-toolkit.zip`; choose `-OutputPath` for another destination and use `-Force` only to replace an existing artifact intentionally. It includes VERSION and a source SHA-256 manifest. The validator checks version/hashes and required policies, then runs repository audits, Pester, Python and dashboard tests on a unique extracted source tree with no deployment. Python and Node must be discoverable in that Windows shell; Pester is copied from the pinned development install.
+The builder writes `artifacts/mihomo-toolkit.zip`; choose `-OutputPath` for another destination and use `-Force` only to replace an existing artifact intentionally. It includes VERSION and a source SHA-256 manifest. The builder packages the four JSON profiles from `config/examples/` under their canonical names. Machine profiles, handoff notes and incident receipts stay in the workspace. The validator checks the manifest, file hashes, recovery launcher and example policies, then runs repository audits, Pester, Python and dashboard tests on a unique extracted source tree with no deployment. Python and Node must be discoverable in that Windows shell; Pester is copied from the pinned development install.
 
-[CI](../../.github/workflows/ci.yml) runs both PowerShell engines, Python and Go on Windows/Linux, and dashboard tests; the PowerShell 7 job validates the source archive. It explicitly bootstraps dependencies, uploads result XML and publishes a sanitized source artifact. Repository permissions are read-only. There is no automated deployment/CD target and no live application acceptance test.
+[CI](../../.github/workflows/ci.yml) runs both PowerShell engines, Python on both systems, Go on Linux, and dashboard tests; the PowerShell 7 job validates the source archive. It explicitly bootstraps dependencies, uploads result XML and publishes a sanitized source artifact. Repository permissions are read-only. There is no automated deployment/CD target and no live application acceptance test.
 
 `Backup-Repo.ps1` makes a Git bundle of committed refs/history with retention; it does not back up private deployment state or uncommitted edits. Version 0.0.3 is the toolkit version in [VERSION](../../VERSION), independent of the engine. Migration/review scope is in [the release note](RELEASE-0.0.3.md); runtime backup/rollback is in [operations](OPERATIONS.md#rollback).

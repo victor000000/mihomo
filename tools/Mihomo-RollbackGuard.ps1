@@ -1,19 +1,57 @@
-﻿param([Parameter(Mandatory)][string]$BackupConfig,[Parameter(Mandatory)][string]$ExpectedHash,[Parameter(Mandatory)][string]$CommitFile,[int]$TimeoutSec=90)
-$ErrorActionPreference='Stop'
-$root=Split-Path -Parent $PSScriptRoot
-$live=Join-Path $root 'runtime\config.yaml'
-$log="$CommitFile.guard.log"
-for($i=0;$i -lt $TimeoutSec;$i++) {
- if(Test-Path -LiteralPath $CommitFile){'Activation committed; rollback disarmed' | Set-Content $log;exit 0}
- Start-Sleep -Seconds 1
+﻿param(
+    [Parameter(Mandatory)] [string] $BackupConfig,
+    [Parameter(Mandatory)] [string] $ExpectedHash,
+    [Parameter(Mandatory)] [string] $CommitFile,
+    [int] $TimeoutSec = 90
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$live = Join-Path $root 'runtime/config.yaml'
+$dir = Join-Path $root 'state/jd-handoff'
+$log = "$CommitFile.guard.log"
+Import-Module (Join-Path $root 'src/NetStack/StateStore.psm1')
+Import-Module (Join-Path $root 'src/NetStack/MihomoActivation.psm1')
+
+for ($i = 0; $i -lt $TimeoutSec; $i++) {
+    if (Test-Path -LiteralPath $CommitFile) {
+        'Activation finished. Detached rollback disarmed.' | Set-Content -LiteralPath $log
+        return
+    }
+    Start-Sleep -Seconds 1
 }
-if((Get-FileHash $live -Algorithm SHA256).Hash -ne $ExpectedHash){'Config changed outside this activation; refusing to overwrite it' | Set-Content $log;exit 1}
-Copy-Item -LiteralPath $BackupConfig -Destination $live -Force
-Invoke-RestMethod -Method Put -Uri 'http://127.0.0.1:9097/configs' -ContentType 'application/json' -Body (@{path=$live}|ConvertTo-Json) | Out-Null
-if(Test-Path "$BackupConfig.selections.json"){
- $selections=Get-Content "$BackupConfig.selections.json" -Raw -Encoding UTF8 | ConvertFrom-Json
- foreach($property in $selections.PSObject.Properties){
-  try{Invoke-RestMethod -Method Put -Uri ("http://127.0.0.1:9097/proxies/"+[uri]::EscapeDataString($property.Name)) -ContentType 'application/json' -Body (@{name=$property.Value}|ConvertTo-Json)|Out-Null}catch{}
- }
+
+try {
+    $lock = Wait-MihomoActivationLock -LockPath (Join-Path $dir 'activation.lock') -CommitFile $CommitFile -LogPath $log
+} catch {
+    'Detached rollback could not acquire the activation lock.' | Set-Content -LiteralPath $log
+    throw
 }
-'Rollback restored previous Mihomo configuration and selections; HypoMux remains closed'  | Set-Content $log
+if (-not $lock) {
+    'Activation finished. Detached rollback disarmed.' | Set-Content -LiteralPath $log
+    return
+}
+try {
+    if (Test-Path -LiteralPath $CommitFile) {
+        'Activation finished. Detached rollback disarmed.' | Set-Content -LiteralPath $log
+        return
+    }
+    $ownerPath = Join-Path $dir 'activation-owner.json'
+    $restored = Restore-MihomoActivation -LiveConfig $live -BackupConfig $BackupConfig -ExpectedHash $ExpectedHash -OwnerPath $ownerPath -CommitFile $CommitFile -Controller 'http://127.0.0.1:9097' -WarningVariable restoreWarnings
+    if ($restored) {
+        'rolled back' | Set-Content -LiteralPath $CommitFile
+        'Detached rollback reloaded the previous config.' | Set-Content -LiteralPath $log
+        if ($restoreWarnings) { $restoreWarnings | Add-Content -LiteralPath $log }
+    } else {
+        'rollback skipped' | Set-Content -LiteralPath $CommitFile
+        'Detached rollback skipped because the activation no longer owns the current config.' | Set-Content -LiteralPath $log
+        exit 1
+    }
+} catch [TimeoutException] {
+    'Detached rollback reached its controller deadline. Check whether the controller loaded the restored config.' | Set-Content -LiteralPath $log
+    throw
+} catch {
+    'Detached rollback could not complete recovery.' | Set-Content -LiteralPath $log
+    throw
+} finally {
+    $lock.Dispose()
+}

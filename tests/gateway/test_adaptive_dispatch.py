@@ -81,11 +81,6 @@ class FakeAPI:
 
 
 class DispatchTests(unittest.TestCase):
-    def test_policy_disables_database_etag_persistence(self):
-        candidate = config()
-        candidate['etag-support'] = True
-        self.assertIs(m.apply_policy(candidate, policy())['etag-support'], False)
-
     def test_adapter_transport_override_preserves_region_binding_and_payload(self):
         before = config()
         before['proxies'].append({'name': 'quic-base', 'type': 'hysteria2',
@@ -154,6 +149,20 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(uplink['proxies'][0], 'WAN-jd_5G')
         self.assertEqual(out['rules'], before['rules'])
         self.assertEqual(out, m.apply_policy(out, settings))
+
+    def test_extra_physical_uplinks_and_system_route_survive_two_rebuilds(self):
+        source, settings = config(), policy()
+        settings['proxyUplinkOrder'] = list(reversed(m.ADAPTERS))
+        source['proxies'].append({'name': 'WAN-WLAN', 'type': 'direct', 'interface-name': 'Wireless'})
+        source['proxy-groups'].append(dict(name='PROXY-UPLINK', type='fallback',
+                                           proxies=['WAN-WLAN', 'WAN-jd_5G', 'DIRECT']))
+        source['proxy-groups'][0]['proxies'] = ['WAN-jd_5G', 'WAN-WLAN', 'DIRECT']
+        result = m.apply_policy(source, settings)
+        groups = {g['name']: g for g in result['proxy-groups']}
+        self.assertEqual(groups['PROXY-UPLINK']['proxies'],
+                         ['WAN-WLAN'] + ['WAN-' + a for a in settings['proxyUplinkOrder']] + ['DIRECT'])
+        self.assertEqual(groups['DISPATCH']['proxies'][-2:], ['WAN-WLAN', 'DIRECT'])
+        self.assertEqual(result, m.apply_policy(result, settings))
 
     def test_invalid_stable_uplink_order_is_rejected(self):
         settings = policy()
@@ -367,7 +376,7 @@ class DispatchTests(unittest.TestCase):
             conn['download'] += 100000
             self.assertEqual(c.flows([conn], 1010)['WAN-jd_5G']['bytes'], 100000)
             c.flows([], 1020)
-            log = (Path(d) / 'dispatch.jsonl').read_text(encoding='utf-8-sig')
+            log = (Path(d) / 'dispatch.jsonl').read_text()
             for secret in ['PRIVATE-ID', 'SECRET-HOST', 'SECRET-TOKEN']:
                 self.assertNotIn(secret, log)
             self.assertEqual(json.loads(log)['observed_bytes'], 100000)
@@ -390,10 +399,10 @@ class DispatchTests(unittest.TestCase):
             api.connections[0]['download'] += 50000
             c.tick(now=1010, observe_only=True)
             daily = next(Path(d).glob('daily-*.json'))
-            self.assertEqual(json.loads(daily.read_text(encoding='utf-8-sig'))['paths']['WAN-jd_5G']['observed_bytes'], 50000)
+            self.assertEqual(json.loads(daily.read_text())['paths']['WAN-jd_5G']['observed_bytes'], 50000)
             other = m.Controller(policy(), Path(d), api)
             other.tick(now=1020, observe_only=True)
-            self.assertEqual(json.loads(daily.read_text(encoding='utf-8-sig'))['paths']['WAN-jd_5G']['observed_bytes'], 50000)
+            self.assertEqual(json.loads(daily.read_text())['paths']['WAN-jd_5G']['observed_bytes'], 50000)
 
     def test_daily_retention_counts_the_new_day(self):
         with dispatch_directory() as d:

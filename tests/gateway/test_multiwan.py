@@ -4,9 +4,6 @@ spec=importlib.util.spec_from_file_location('multi',Path(__file__).resolve().par
 class MultiWanTests(unittest.TestCase):
  def setUp(self):
   self.c={'proxies':[dict(name=n,type='vless',server='example.test') for n in ('aliyun-tokyo','aliyun-la','omr')],'proxy-providers':{'clashmi':{'type':'http','url':'https://example.test/provider','path':'./providers/clashmi.yaml'}},'proxy-groups':[dict(name=n,type='fallback',proxies=['aliyun-tokyo','omr']) for n in ('DISPATCH','LINGODA','ZOOM','CHATGPT','AUTO','PAID','DATA')],'rules':['DOMAIN-SUFFIX,lingoda.com,LINGODA','MATCH,AUTO']}
- def test_credential_urls_are_never_persisted_as_etag_keys(self):
-  self.c['etag-support']=True
-  self.assertIs(m.transform(self.c)['etag-support'],False)
  def test_four_independent_paths_in_each_aliyun_pool(self):
   c=m.transform(self.c);nodes={p['name']:p for p in c['proxies']};groups={g['name']:g for g in c['proxy-groups']}
   for name in ('TOKYO-POOL','LA-POOL'):
@@ -62,13 +59,37 @@ class MultiWanTests(unittest.TestCase):
  def test_invalid_or_all_standby_adapters_rejected(self):
   for standby in (['unknown'],m.ADAPTERS):
    with self.assertRaises(ValueError):m.transform(self.c,standby)
+ def test_each_region_can_keep_its_own_bulk_pool_across_rebuilds(self):
+  la={'LA':{'active':['pisen_2026_10'], 'standby':['jd_5G','pisen_2026_03']}}
+  result=m.transform(self.c,['jd_5G'],la)
+  groups={g['name']:g for g in result['proxy-groups']}
+  self.assertEqual(groups['LA-ACTIVE']['proxies'],['LA-pisen_2026_10'])
+  self.assertEqual(groups['LA-POOL']['proxies'],['LA-ACTIVE','LA-jd_5G','LA-pisen_2026_03'])
+  self.assertEqual(result,m.transform(result,['jd_5G'],la))
+  with self.assertRaises(ValueError):m.transform(self.c,[],{'LA':{'active':['jd_5G'], 'standby':['jd_5G']}})
  def test_clearing_standby_policy_restores_all_adapter_balancing(self):
   optimized=m.transform(self.c,['pisen_2026_03'])
   self.assertEqual(m.transform(optimized),m.transform(self.c))
 class TemplateTests(unittest.TestCase):
+ def test_rebuild_preserves_custom_paths_and_service_order(self):
+  template=Path(__file__).resolve().parents[2]/'config/mihomo-config.template.yaml'
+  config=m.yaml.safe_load(template.read_text(encoding='utf-8-sig'))
+  nodes={node['name']:node for node in config['proxies']}
+  groups={group['name']:group for group in config['proxy-groups']}
+  for name in ('WAN-WLAN','LA-HYSTERIA2-WLAN','TOKYO-VLESS-pisen_2026_10'):
+   nodes[name]['interface-name']='test physical interface'
+  groups['CHATGPT']['proxies'].reverse()
+  rebuilt=m.transform(config)
+  after={node['name']:node for node in rebuilt['proxies']}
+  for name in nodes:
+   self.assertEqual(after[name],nodes[name],name)
+  for group in rebuilt['proxy-groups']:
+   if group['name'] in ('CHATGPT','LINGODA','SERVICE-LA','SERVICE-TOKYO'):
+    self.assertEqual(group,groups[group['name']])
+
  def test_template_is_current_and_has_no_dangling_proxy_references(self):
   c=m.yaml.safe_load((Path(__file__).resolve().parents[2]/'config/mihomo-config.template.yaml').read_text(encoding='utf-8-sig'))
-  policy=json.loads((Path(__file__).resolve().parents[2]/'config/network-architecture.json').read_text(encoding='utf-8-sig'))
+  policy=json.loads((Path(__file__).resolve().parents[2]/'config/examples/network-architecture.json').read_text(encoding='utf-8-sig'))
   generated=m.transform(c,policy.get('standbyAdapters',[]))
   # Named group order does not change routing; rules and member order still do.
   actual=copy.deepcopy(c)

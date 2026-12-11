@@ -4,9 +4,11 @@ $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $backup=Join-Path $root ('state\startup-gateway\disabled-'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
 New-Item -ItemType Directory $backup -Force | Out-Null
-foreach($name in 'MihomoHotspot','MihomoAdapterRecovery','MihomoCodexCloudTunnel'){
+# Current tasks, then the pre-native ones an older install may still have enabled.
+foreach($name in 'MihomoHotspot','MihomoAdapterRecovery','MihomoCodexCloudTunnel',
+  'AliyunTunnel','MihomoSplitter','NetDashCollector','NetDashServer','AdapterMonitor','AutoLearnRules','AutoLearnRulesLimited','NetworkStatus','BootAudit','BootWatch','MobileHotspot','MobileHotspotStatus','SingBoxCapture'){
  $task=Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
- if($task){
+ if($task -and $task.State -ne 'Disabled'){
   Export-ScheduledTask -TaskName $name | Set-Content "$backup\$name.xml" -Encoding Unicode
   $task | Disable-ScheduledTask | Out-Null
  }

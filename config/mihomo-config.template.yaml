@@ -1,8 +1,6 @@
+# Offline provisioning template. Set adapter aliases, server addresses, TLS settings and credentials before deployment.
+# The reserved example servers have no live service. Keep a verified private recovery copy on the gateway.
 etag-support: false
-# Sanitized provisioning template. Never overwrite an active deployment with this file.
-# Replace documentation server addresses, adapter names, UUIDs, and password placeholders.
-# Generated policy: tools/Build-MultiWanConfig.py; current standby policy: config/network-architecture.json.
-# Subscription providers are retired; adaptive dispatch is applied separately by the generator CLI.
 mixed-port: 7897
 allow-lan: false
 bind-address: 127.0.0.1
@@ -17,15 +15,10 @@ tun:
   - any:53
   route-exclude-address:
   - 192.0.2.10/32
-  - 112.91.92.129/32
+  - 198.51.100.20/32
   - 127.0.0.0/8
   - 10.0.0.0/8
   - 172.16.0.0/12
-  - 58.58.78.0/24
-  - 140.249.153.0/24
-  - 150.138.210.0/24
-  - 120.222.240.0/24
-  - 120.222.145.0/24
   - 192.168.0.0/16
   - 169.254.0.0/16
 sniffer:
@@ -117,42 +110,63 @@ rule-providers:
     path: ./rules/autolearn-direct.yaml
     interval: 0
 proxies:
+- name: YOUTUBE-WARP
+  type: http
+  server: 127.0.0.1
+  port: 38467
 - name: aliyun-native
   type: vless
   server: 192.0.2.10
   port: 65228
-  uuid: REPLACE-LA-OMRIN-UUID
+  uuid: REPLACE-UUID-LA
   network: tcp
   tls: true
-  skip-cert-verify: true
+  skip-cert-verify: false
+  servername: la.example.invalid
   udp: true
-  dialer-proxy: DISPATCH
+  dialer-proxy: PROXY-UPLINK
 - name: hy2-upstream
   type: hysteria2
   server: 192.0.2.10
   port: 443
   password: __HY2_PASSWORD__
-  sni: bing.com
-  skip-cert-verify: true
+  sni: la.example.invalid
+  skip-cert-verify: false
   up: 50 Mbps
   down: 50 Mbps
-  dialer-proxy: DISPATCH
-- name: aliyun-la
-  type: socks5
-  server: 127.0.0.1
-  port: 1080
-  udp: false
-  dialer-proxy: DISPATCH
+  dialer-proxy: PROXY-UPLINK
 - name: aliyun-tokyo
   type: vless
-  server: 192.0.2.11
+  server: 198.51.100.20
   port: 65228
-  uuid: REPLACE-TOKYO-OMRIN-UUID
+  uuid: REPLACE-UUID-TOKYO
   network: tcp
   tls: true
-  skip-cert-verify: true
+  skip-cert-verify: false
+  servername: tokyo.example.invalid
   udp: true
-  dialer-proxy: DISPATCH
+  dialer-proxy: PROXY-UPLINK
+- name: aliyun-la
+  type: vless
+  server: 192.0.2.10
+  port: 65228
+  uuid: REPLACE-UUID-LA
+  network: tcp
+  tls: true
+  skip-cert-verify: false
+  servername: la.example.invalid
+  udp: true
+  dialer-proxy: PROXY-UPLINK
+- name: hy2-tokyo
+  type: hysteria2
+  server: 198.51.100.20
+  port: 443
+  password: __TOKYO_HY2_PASSWORD__
+  sni: tokyo.example.invalid
+  skip-cert-verify: false
+  up: 50 Mbps
+  down: 50 Mbps
+  dialer-proxy: PROXY-UPLINK
 - name: WAN-win_turbo_phone
   type: direct
   interface-name: win_turbo_phone
@@ -167,69 +181,366 @@ proxies:
   interface-name: pisen_2026_03
 - name: BALANCED-win_turbo_phone
   type: vless
-  server: 192.0.2.11
+  server: 198.51.100.20
   port: 65228
-  uuid: REPLACE-TOKYO-OMRIN-UUID
+  uuid: REPLACE-UUID-TOKYO
   network: tcp
   tls: true
-  skip-cert-verify: true
+  skip-cert-verify: false
+  servername: tokyo.example.invalid
   udp: true
   interface-name: win_turbo_phone
 - name: LA-win_turbo_phone
-  type: socks5
-  server: 127.0.0.1
-  port: 1080
-  udp: false
+  type: vless
+  server: 192.0.2.10
+  port: 65228
+  uuid: REPLACE-UUID-LA
+  network: tcp
+  tls: true
+  skip-cert-verify: false
+  servername: la.example.invalid
+  udp: true
   interface-name: win_turbo_phone
 - name: BALANCED-pisen_2026_10
   type: vless
-  server: 192.0.2.11
+  server: 198.51.100.20
   port: 65228
-  uuid: REPLACE-TOKYO-OMRIN-UUID
+  uuid: REPLACE-UUID-TOKYO
   network: tcp
   tls: true
-  skip-cert-verify: true
+  skip-cert-verify: false
+  servername: tokyo.example.invalid
   udp: true
   interface-name: pisen_2026_10
 - name: LA-pisen_2026_10
-  type: socks5
-  server: 127.0.0.1
-  port: 1080
-  udp: false
+  type: vless
+  server: 192.0.2.10
+  port: 65228
+  uuid: REPLACE-UUID-LA
+  network: tcp
+  tls: true
+  skip-cert-verify: false
+  servername: la.example.invalid
+  udp: true
   interface-name: pisen_2026_10
 - name: BALANCED-jd_5G
   type: vless
-  server: 192.0.2.11
+  server: 198.51.100.20
   port: 65228
-  uuid: REPLACE-TOKYO-OMRIN-UUID
+  uuid: REPLACE-UUID-TOKYO
   network: tcp
   tls: true
-  skip-cert-verify: true
+  skip-cert-verify: false
+  servername: tokyo.example.invalid
   udp: true
   interface-name: jd_5G
 - name: LA-jd_5G
-  type: socks5
-  server: 127.0.0.1
-  port: 1080
-  udp: false
+  type: vless
+  server: 192.0.2.10
+  port: 65228
+  uuid: REPLACE-UUID-LA
+  network: tcp
+  tls: true
+  skip-cert-verify: false
+  servername: la.example.invalid
+  udp: true
   interface-name: jd_5G
 - name: BALANCED-pisen_2026_03
   type: vless
-  server: 192.0.2.11
+  server: 198.51.100.20
   port: 65228
-  uuid: REPLACE-TOKYO-OMRIN-UUID
+  uuid: REPLACE-UUID-TOKYO
   network: tcp
   tls: true
-  skip-cert-verify: true
+  skip-cert-verify: false
+  servername: tokyo.example.invalid
   udp: true
   interface-name: pisen_2026_03
 - name: LA-pisen_2026_03
-  type: socks5
-  server: 127.0.0.1
-  port: 1080
-  udp: false
+  type: vless
+  server: 192.0.2.10
+  port: 65228
+  uuid: REPLACE-UUID-LA
+  network: tcp
+  tls: true
+  skip-cert-verify: false
+  servername: la.example.invalid
+  udp: true
+  interface-name: pisen_2026_03
+- name: WAN-WLAN
+  type: direct
+  interface-name: WLAN
+- name: LA-VLESS-WLAN
+  type: vless
+  server: 192.0.2.10
+  port: 65228
+  uuid: REPLACE-UUID-LA
+  network: tcp
+  tls: true
+  skip-cert-verify: false
+  servername: la.example.invalid
+  udp: true
+  interface-name: WLAN
+- name: LA-HYSTERIA2-WLAN
+  type: hysteria2
+  server: 192.0.2.10
+  port: 443
+  password: __HY2_PASSWORD__
+  sni: la.example.invalid
+  skip-cert-verify: false
+  up: 50 Mbps
+  down: 50 Mbps
+  interface-name: WLAN
+- name: TOKYO-VLESS-WLAN
+  type: vless
+  server: 198.51.100.20
+  port: 65228
+  uuid: REPLACE-UUID-TOKYO
+  network: tcp
+  tls: true
+  skip-cert-verify: false
+  servername: tokyo.example.invalid
+  udp: true
+  interface-name: WLAN
+- name: TOKYO-HYSTERIA2-WLAN
+  type: hysteria2
+  server: 198.51.100.20
+  port: 443
+  password: __TOKYO_HY2_PASSWORD__
+  sni: tokyo.example.invalid
+  skip-cert-verify: false
+  up: 50 Mbps
+  down: 50 Mbps
+  interface-name: WLAN
+- name: LA-VLESS-win_turbo_phone
+  type: vless
+  server: 192.0.2.10
+  port: 65228
+  uuid: REPLACE-UUID-LA
+  network: tcp
+  tls: true
+  skip-cert-verify: false
+  servername: la.example.invalid
+  udp: true
+  interface-name: win_turbo_phone
+- name: LA-HYSTERIA2-win_turbo_phone
+  type: hysteria2
+  server: 192.0.2.10
+  port: 443
+  password: __HY2_PASSWORD__
+  sni: la.example.invalid
+  skip-cert-verify: false
+  up: 50 Mbps
+  down: 50 Mbps
+  interface-name: win_turbo_phone
+- name: TOKYO-VLESS-win_turbo_phone
+  type: vless
+  server: 198.51.100.20
+  port: 65228
+  uuid: REPLACE-UUID-TOKYO
+  network: tcp
+  tls: true
+  skip-cert-verify: false
+  servername: tokyo.example.invalid
+  udp: true
+  interface-name: win_turbo_phone
+- name: TOKYO-HYSTERIA2-win_turbo_phone
+  type: hysteria2
+  server: 198.51.100.20
+  port: 443
+  password: __TOKYO_HY2_PASSWORD__
+  sni: tokyo.example.invalid
+  skip-cert-verify: false
+  up: 50 Mbps
+  down: 50 Mbps
+  interface-name: win_turbo_phone
+- name: LA-VLESS-pisen_2026_10
+  type: vless
+  server: 192.0.2.10
+  port: 65228
+  uuid: REPLACE-UUID-LA
+  network: tcp
+  tls: true
+  skip-cert-verify: false
+  servername: la.example.invalid
+  udp: true
+  interface-name: pisen_2026_10
+- name: LA-HYSTERIA2-pisen_2026_10
+  type: hysteria2
+  server: 192.0.2.10
+  port: 443
+  password: __HY2_PASSWORD__
+  sni: la.example.invalid
+  skip-cert-verify: false
+  up: 50 Mbps
+  down: 50 Mbps
+  interface-name: pisen_2026_10
+- name: TOKYO-VLESS-pisen_2026_10
+  type: vless
+  server: 198.51.100.20
+  port: 65228
+  uuid: REPLACE-UUID-TOKYO
+  network: tcp
+  tls: true
+  skip-cert-verify: false
+  servername: tokyo.example.invalid
+  udp: true
+  interface-name: pisen_2026_10
+- name: TOKYO-HYSTERIA2-pisen_2026_10
+  type: hysteria2
+  server: 198.51.100.20
+  port: 443
+  password: __TOKYO_HY2_PASSWORD__
+  sni: tokyo.example.invalid
+  skip-cert-verify: false
+  up: 50 Mbps
+  down: 50 Mbps
+  interface-name: pisen_2026_10
+- name: LA-VLESS-jd_5G
+  type: vless
+  server: 192.0.2.10
+  port: 65228
+  uuid: REPLACE-UUID-LA
+  network: tcp
+  tls: true
+  skip-cert-verify: false
+  servername: la.example.invalid
+  udp: true
+  interface-name: jd_5G
+- name: LA-HYSTERIA2-jd_5G
+  type: hysteria2
+  server: 192.0.2.10
+  port: 443
+  password: __HY2_PASSWORD__
+  sni: la.example.invalid
+  skip-cert-verify: false
+  up: 50 Mbps
+  down: 50 Mbps
+  interface-name: jd_5G
+- name: TOKYO-VLESS-jd_5G
+  type: vless
+  server: 198.51.100.20
+  port: 65228
+  uuid: REPLACE-UUID-TOKYO
+  network: tcp
+  tls: true
+  skip-cert-verify: false
+  servername: tokyo.example.invalid
+  udp: true
+  interface-name: jd_5G
+- name: TOKYO-HYSTERIA2-jd_5G
+  type: hysteria2
+  server: 198.51.100.20
+  port: 443
+  password: __TOKYO_HY2_PASSWORD__
+  sni: tokyo.example.invalid
+  skip-cert-verify: false
+  up: 50 Mbps
+  down: 50 Mbps
+  interface-name: jd_5G
+- name: LA-VLESS-pisen_2026_03
+  type: vless
+  server: 192.0.2.10
+  port: 65228
+  uuid: REPLACE-UUID-LA
+  network: tcp
+  tls: true
+  skip-cert-verify: false
+  servername: la.example.invalid
+  udp: true
+  interface-name: pisen_2026_03
+- name: LA-HYSTERIA2-pisen_2026_03
+  type: hysteria2
+  server: 192.0.2.10
+  port: 443
+  password: __HY2_PASSWORD__
+  sni: la.example.invalid
+  skip-cert-verify: false
+  up: 50 Mbps
+  down: 50 Mbps
+  interface-name: pisen_2026_03
+- name: TOKYO-VLESS-pisen_2026_03
+  type: vless
+  server: 198.51.100.20
+  port: 65228
+  uuid: REPLACE-UUID-TOKYO
+  network: tcp
+  tls: true
+  skip-cert-verify: false
+  servername: tokyo.example.invalid
+  udp: true
+  interface-name: pisen_2026_03
+- name: TOKYO-HYSTERIA2-pisen_2026_03
+  type: hysteria2
+  server: 198.51.100.20
+  port: 443
+  password: __TOKYO_HY2_PASSWORD__
+  sni: tokyo.example.invalid
+  skip-cert-verify: false
+  up: 50 Mbps
+  down: 50 Mbps
   interface-name: pisen_2026_03
 proxy-groups:
+- name: WISE
+  type: fallback
+  proxies:
+  - DIRECT
+  - AUTO
+  url: https://wise.com/robots.txt
+  interval: 300
+  timeout: 6000
+  lazy: true
+  expected-status: '200'
+- name: FINTIBA
+  type: fallback
+  proxies:
+  - TOKYO-HYSTERIA2-pisen_2026_03
+  - LA-HYSTERIA2-pisen_2026_10
+  - AUTO
+  url: https://app.fintiba.com/
+  interval: 180
+  timeout: 6500
+  lazy: true
+  expected-status: '200'
+- name: ICLOUD-WEB
+  type: fallback
+  proxies:
+  - LA-HYSTERIA2-pisen_2026_03
+  - ICLOUD
+  url: https://www.icloud.com/notes/
+  expected-status: '200'
+  interval: 30
+  timeout: 4500
+  lazy: false
+- name: ICLOUD-ASSETS
+  type: fallback
+  proxies:
+  - TOKYO-HYSTERIA2-pisen_2026_03
+  - LA-HYSTERIA2-pisen_2026_03
+  - LA-HYSTERIA2-WLAN
+  - WAN-WLAN
+  - ICLOUD
+  url: https://appleid.cdn-apple.com/appleauth/static/jsapi/authService.latest.min.js
+  expected-status: '200'
+  interval: 20
+  timeout: 5000
+  lazy: false
+- name: ICLOUD
+  type: fallback
+  url: https://www.icloud.com/notes/
+  interval: 45
+  timeout: 5500
+  lazy: false
+  expected-status: '200'
+  proxies:
+  - WAN-WLAN
+  - WAN-jd_5G
+  - WAN-pisen_2026_03
+  - WAN-win_turbo_phone
+  - WAN-pisen_2026_10
+  - DIRECT
+  - SERVICE-LA
+  - SERVICE-TOKYO
 - name: AUTO
   type: fallback
   url: https://www.google.com/generate_204
@@ -261,30 +572,55 @@ proxy-groups:
   filter: (香港\|HK2022\|AT)
   proxies:
   - aliyun-tokyo
+- name: LINGODA-UPLINK
+  type: url-test
+  proxies:
+  - LA-HYSTERIA2-pisen_2026_03
+  - TOKYO-HYSTERIA2-WLAN
+  - TOKYO-HYSTERIA2-pisen_2026_03
+  - WAN-WLAN
+  url: https://learn.lingoda.com/en/account/vocabulary
+  expected-status: '200'
+  interval: 20
+  timeout: 3500
+  tolerance: 150
+  lazy: false
 - name: LINGODA
   type: fallback
-  url: https://presentation.lingoda.com/
-  expected-status: 426
-  interval: 30
-  timeout: 5000
-  lazy: false
   proxies:
-  - aliyun-tokyo
-  - aliyun-la
-  - LINGODA-HK
-  filter: (新加坡\|SG2034\|AT|台湾\|TW2035\|AT)
+  - LINGODA-UPLINK
+  - TOKYO-HYSTERIA2-WLAN
+  - LA-HYSTERIA2-pisen_2026_03
+  - WAN-WLAN
+  - TOKYO-HYSTERIA2-pisen_2026_03
+  - WAN-win_turbo_phone
+  - WAN-pisen_2026_10
+  - WAN-jd_5G
+  - WAN-pisen_2026_03
+  - DIRECT
+  - SERVICE-LA
+  - SERVICE-TOKYO
+  url: https://learn.lingoda.com/en/account
+  interval: 45
+  timeout: 5500
+  lazy: false
+  expected-status: 200-399
 - name: CHATGPT
   type: fallback
-  url: https://chatgpt.com/
-  expected-status: 200
-  interval: 30
-  timeout: 5000
-  lazy: false
   proxies:
-  - aliyun-tokyo
-  - aliyun-la
-  - aliyun-native
-  filter: (美国\|US2001\|AT|日本\|JP2021\|AT|香港\|HK2022\|AT)
+  - SERVICE-LA
+  - SERVICE-TOKYO
+  - WAN-WLAN
+  - WAN-win_turbo_phone
+  - WAN-pisen_2026_10
+  - WAN-jd_5G
+  - WAN-pisen_2026_03
+  - DIRECT
+  url: https://api.openai.com/v1/models
+  interval: 45
+  timeout: 5500
+  lazy: false
+  expected-status: '401'
 - name: DEV
   type: fallback
   url: https://www.quantconnect.com/
@@ -385,7 +721,205 @@ proxy-groups:
   - LA-win_turbo_phone
   - LA-pisen_2026_10
   - LA-pisen_2026_03
+- name: PROXY-UPLINK
+  type: fallback
+  proxies:
+  - WAN-WLAN
+  - WAN-win_turbo_phone
+  - WAN-pisen_2026_10
+  - WAN-jd_5G
+  - WAN-pisen_2026_03
+  - DIRECT
+  url: https://www.baidu.com/
+  interval: 45
+  timeout: 5500
+  lazy: false
+  expected-status: 200-399
+- name: SERVICE-LA
+  type: fallback
+  proxies:
+  - aliyun-la
+  - LA-VLESS-WLAN
+  - LA-HYSTERIA2-WLAN
+  - LA-VLESS-win_turbo_phone
+  - LA-HYSTERIA2-win_turbo_phone
+  - LA-VLESS-pisen_2026_10
+  - LA-HYSTERIA2-pisen_2026_10
+  - LA-VLESS-jd_5G
+  - LA-HYSTERIA2-jd_5G
+  - LA-VLESS-pisen_2026_03
+  - LA-HYSTERIA2-pisen_2026_03
+  - hy2-upstream
+  url: https://www.gstatic.com/generate_204
+  interval: 45
+  timeout: 5500
+  lazy: false
+  expected-status: '204'
+- name: SERVICE-TOKYO
+  type: fallback
+  proxies:
+  - aliyun-tokyo
+  - TOKYO-VLESS-WLAN
+  - TOKYO-HYSTERIA2-WLAN
+  - TOKYO-VLESS-win_turbo_phone
+  - TOKYO-HYSTERIA2-win_turbo_phone
+  - TOKYO-VLESS-pisen_2026_10
+  - TOKYO-HYSTERIA2-pisen_2026_10
+  - TOKYO-VLESS-jd_5G
+  - TOKYO-HYSTERIA2-jd_5G
+  - TOKYO-VLESS-pisen_2026_03
+  - TOKYO-HYSTERIA2-pisen_2026_03
+  - hy2-tokyo
+  url: https://www.gstatic.com/generate_204
+  interval: 45
+  timeout: 5500
+  lazy: false
+  expected-status: '204'
+- name: YOUTUBE
+  type: fallback
+  proxies:
+  - TOKYO-HYSTERIA2-WLAN
+  - LA-HYSTERIA2-pisen_2026_03
+  - LA-HYSTERIA2-WLAN
+  - SERVICE-LA
+  - SERVICE-TOKYO
+  - YOUTUBE-WARP
+  - WAN-WLAN
+  - WAN-jd_5G
+  - WAN-pisen_2026_03
+  - WAN-pisen_2026_10
+  - WAN-win_turbo_phone
+  - DIRECT
+  url: https://www.youtube.com/robots.txt
+  interval: 45
+  timeout: 5000
+  lazy: false
+  expected-status: 200
+- name: BILIBILI-ASSETS
+  type: fallback
+  proxies:
+  - TOKYO-HYSTERIA2-pisen_2026_03
+  - WAN-pisen_2026_10
+  - LA-HYSTERIA2-pisen_2026_03
+  - WAN-WLAN
+  - WAN-win_turbo_phone
+  - WAN-jd_5G
+  - WAN-pisen_2026_03
+  - DIRECT
+  - SERVICE-LA
+  - SERVICE-TOKYO
+  url: https://s1.hdslb.com/bfs/seed/jinkela/short/bmg/register/fallback.js
+  interval: 45
+  timeout: 5500
+  lazy: false
+  expected-status: '200'
+- name: BILIBILI
+  type: fallback
+  proxies:
+  - WAN-pisen_2026_10
+  - TOKYO-HYSTERIA2-pisen_2026_03
+  - LA-HYSTERIA2-pisen_2026_03
+  - WAN-WLAN
+  - WAN-win_turbo_phone
+  - WAN-jd_5G
+  - WAN-pisen_2026_03
+  - DIRECT
+  - SERVICE-LA
+  - SERVICE-TOKYO
+  url: https://www.bilibili.com/
+  interval: 45
+  timeout: 5500
+  lazy: false
+  expected-status: '200'
+- name: BILIBILI-MEDIA
+  type: fallback
+  proxies:
+  - WAN-pisen_2026_10
+  - WAN-WLAN
+  - WAN-win_turbo_phone
+  - WAN-jd_5G
+  - WAN-pisen_2026_03
+  - DIRECT
+  - SERVICE-LA
+  - SERVICE-TOKYO
+  url: https://upos-sz-mirrorcos.bilivideo.com/crossdomain.xml
+  interval: 45
+  timeout: 5500
+  lazy: false
+  expected-status: '200'
+- name: LINGODA-WEB
+  type: fallback
+  proxies:
+  - WAN-WLAN
+  - WAN-win_turbo_phone
+  - WAN-pisen_2026_10
+  - WAN-jd_5G
+  - WAN-pisen_2026_03
+  - DIRECT
+  - SERVICE-LA
+  - SERVICE-TOKYO
+  url: https://www.lingoda.com/en/
+  interval: 45
+  timeout: 5500
+  lazy: false
+  expected-status: '200'
+- name: LINGODA-CLASS-UPLINK
+  type: url-test
+  proxies:
+  - WAN-WLAN
+  - TOKYO-HYSTERIA2-pisen_2026_03
+  - LA-HYSTERIA2-pisen_2026_03
+  url: https://class.lingoda.com/en/diagnostics
+  expected-status: '200'
+  interval: 15
+  timeout: 3000
+  tolerance: 120
+  lazy: false
+- name: LINGODA-CLASS
+  type: fallback
+  proxies:
+  - LINGODA-CLASS-UPLINK
+  - WAN-WLAN
+  - TOKYO-HYSTERIA2-pisen_2026_03
+  - LA-HYSTERIA2-pisen_2026_03
+  - TOKYO-HYSTERIA2-WLAN
+  - WAN-win_turbo_phone
+  - WAN-pisen_2026_10
+  - WAN-jd_5G
+  - WAN-pisen_2026_03
+  - DIRECT
+  - SERVICE-LA
+  - SERVICE-TOKYO
+  url: https://class.lingoda.com/en/diagnostics
+  interval: 45
+  timeout: 5500
+  lazy: false
+  expected-status: '200'
 rules:
+- DOMAIN-SUFFIX,wise.com,WISE
+- DOMAIN,app.fintiba.com,FINTIBA
+- DOMAIN,youtubei.googleapis.com,YOUTUBE
+- DOMAIN,www.icloud.com,ICLOUD-WEB
+- DOMAIN,iforgot.apple.com,ICLOUD
+- DOMAIN-SUFFIX,icloud.com,ICLOUD
+- DOMAIN-SUFFIX,icloud.com.cn,ICLOUD
+- DOMAIN-SUFFIX,icloud-content.com,ICLOUD
+- DOMAIN-SUFFIX,icloud-content.com.cn,ICLOUD
+- DOMAIN,appleid.cdn-apple.com,ICLOUD-ASSETS
+- DOMAIN-SUFFIX,cdn-apple.com,ICLOUD
+- DOMAIN,idmsa.apple.com,ICLOUD
+- DOMAIN,account.apple.com,ICLOUD
+- DOMAIN,presentation.lingoda.com,LINGODA-CLASS
+- DOMAIN,class.lingoda.com,LINGODA-CLASS
+- DOMAIN,www.lingoda.com,LINGODA-WEB
+- DOMAIN,s1.hdslb.com,BILIBILI-ASSETS
+- DOMAIN,i0.hdslb.com,BILIBILI-ASSETS
+- DOMAIN,i1.hdslb.com,BILIBILI-ASSETS
+- DOMAIN,i2.hdslb.com,BILIBILI-ASSETS
+- DOMAIN-SUFFIX,bilivideo.com,BILIBILI-MEDIA
+- DOMAIN-SUFFIX,bilivideo.cn,BILIBILI-MEDIA
+- DOMAIN-SUFFIX,hdslb.com,BILIBILI-MEDIA
+- DOMAIN,www.vaneck.com,aliyun-la
 - DOMAIN,copilot.microsoft.com,AUTO
 - DOMAIN-SUFFIX,svc.cloud.microsoft,STORE
 - DOMAIN-SUFFIX,storeedge.microsoft.com,STORE
@@ -473,9 +1007,9 @@ rules:
 - DOMAIN-SUFFIX,google.com,AUTO
 - DOMAIN-SUFFIX,googleapis.com,AUTO
 - DOMAIN-SUFFIX,googleusercontent.com,AUTO
-- DOMAIN-SUFFIX,googlevideo.com,AUTO
+- DOMAIN-SUFFIX,googlevideo.com,YOUTUBE
 - DOMAIN-SUFFIX,gstatic.com,AUTO
-- DOMAIN-SUFFIX,ggpht.com,AUTO
+- DOMAIN-SUFFIX,ggpht.com,YOUTUBE
 - DOMAIN-SUFFIX,gvt1.com,AUTO
 - DOMAIN-SUFFIX,gvt2.com,AUTO
 - DOMAIN-SUFFIX,gvt3.com,AUTO
@@ -485,10 +1019,10 @@ rules:
 - DOMAIN-SUFFIX,goo.gle,AUTO
 - DOMAIN-SUFFIX,recaptcha.net,AUTO
 - DOMAIN-SUFFIX,google.dev,AUTO
-- DOMAIN-SUFFIX,ytimg.com,AUTO
-- DOMAIN-SUFFIX,youtube.com,AUTO
-- DOMAIN-SUFFIX,youtu.be,AUTO
-- DOMAIN-SUFFIX,youtube-nocookie.com,AUTO
+- DOMAIN-SUFFIX,ytimg.com,YOUTUBE
+- DOMAIN-SUFFIX,youtube.com,YOUTUBE
+- DOMAIN-SUFFIX,youtu.be,YOUTUBE
+- DOMAIN-SUFFIX,youtube-nocookie.com,YOUTUBE
 - DOMAIN-SUFFIX,yahoodns.net,AUTO
 - DOMAIN-SUFFIX,speedify.com,AUTO
 - DOMAIN-SUFFIX,twitter.com,AUTO
@@ -500,7 +1034,7 @@ rules:
 - DOMAIN-SUFFIX,telegram.org,AUTO
 - DOMAIN-SUFFIX,t.me,AUTO
 - DOMAIN-SUFFIX,wikipedia.org,AUTO
-- DOMAIN-SUFFIX,openai.com,AUTO
+- DOMAIN-SUFFIX,openai.com,CHATGPT
 - DOMAIN-SUFFIX,anthropic.com,AUTO
 - DOMAIN-SUFFIX,claude.ai,AUTO
 - DOMAIN-SUFFIX,bbc.com,AUTO
@@ -541,7 +1075,7 @@ rules:
 - DOMAIN-SUFFIX,qq.com,LOCAL
 - DOMAIN-SUFFIX,tencent.com,LOCAL
 - DOMAIN-SUFFIX,alibaba.com,LOCAL
-- DOMAIN-SUFFIX,bilibili.com,LOCAL
+- DOMAIN-SUFFIX,bilibili.com,BILIBILI
 - DOMAIN-SUFFIX,futunn.com,LOCAL
 - DOMAIN-SUFFIX,eastmoney.com,LOCAL
 - DOMAIN-SUFFIX,sina.com.cn,LOCAL

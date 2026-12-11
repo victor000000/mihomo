@@ -20,6 +20,14 @@ function New-CodexCloudTunnelConfig {
  return @{
   'mixed-port'=[int]$Policy.mixedPort;'allow-lan'=$false;'bind-address'='127.0.0.1'
   'etag-support'=$false;mode='rule';'log-level'='warning';ipv6=$true;'external-controller'="127.0.0.1:$($Policy.controllerPort)"
+  # Measured 2026-11-11: the app's native WebSocket arrives here as a bare IP
+  # (104.18.32.47 / 2606:4700:4408::ac40:9bd1) and, forwarded as an IP, the exit
+  # completed the TCP connect but never the TLS handshake - 0/8 direct, 2/8 forced
+  # IPv4, 0/8 IPv6, while the SAME egress carried the domain 8/8. Sniffing the SNI
+  # restores the domain before the socks5 hop, so the exit resolves the name and
+  # the handshake completes: 6/6 direct, 6/6 IPv6, 6/6 IPv4 after this was added.
+  sniffer=@{enable=$true;'force-dns-mapping'=$true;'parse-pure-ip'=$true;'override-destination'=$true;
+   sniff=@{TLS=@{ports=@(443);'override-destination'=$true};HTTP=@{ports=@(80);'override-destination'=$true}}}
   tun=@{enable=$true;device=[string]$Policy.device;stack='system';'auto-route'=$true;'auto-detect-interface'=$false;
    'auto-redirect'=$false;'strict-route'=$false;'dns-hijack'=@();mtu=1500;'route-address'=@($routes)}
   proxies=@(@{name='Main-Mihomo-Codex';type='socks5';server='127.0.0.1';port=[int]$Policy.egressPort;udp=$false})

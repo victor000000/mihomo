@@ -61,6 +61,12 @@ $readyAfterMs=[int]$readyWait.ElapsedMilliseconds
 Write-Output "$(Get-Date -Format o) Controller ready=$ready waitedMs=$readyAfterMs"
 Write-RebootTrace $trace 'controller-readiness' @{Ready=$ready;WaitedMs=$readyAfterMs;AttemptsDeadlineSeconds=20}
 
+# The supervisor blocks on the core it starts. Dispatch retries if the API is still starting.
+try{
+ & "$PSScriptRoot\Start-AdaptiveDispatch.ps1"
+ Write-RebootTrace $trace 'adaptive-dispatch-ensured' @{}
+}catch{Write-RebootTrace $trace 'adaptive-dispatch-start-error' @{Message=$_.Exception.Message}}
+
 # --- PAC server: separate process, started at logon, needed by hotspot/phone clients ----
 try{
  $pacListening=@(Get-NetTCPConnection -State Listen -LocalPort 8080 -ErrorAction SilentlyContinue).Count -gt 0
@@ -71,12 +77,12 @@ try{
 }catch{Write-RebootTrace $trace 'pac-dispatch-error' @{Message=$_.Exception.Message}}
 
 # --- observers: bounded boot capture plus continuous diagnostics ------------------------
-Start-Process "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -WindowStyle Hidden `
- -ArgumentList "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$root\tools\Watch-MihomoBoot.ps1`"" | Out-Null
+Start-Process "$env:WINDIR\System32\conhost.exe" -WindowStyle Hidden `
+ -ArgumentList "--headless `"$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$root\tools\Watch-MihomoBoot.ps1`"" | Out-Null
 # Diagnostic launch failure must not prevent network startup.
 try {
- Start-Process 'C:\Program Files\PowerShell\7\pwsh.exe' -WindowStyle Hidden `
-  -ArgumentList "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$root\tools\Watch-NetworkDiagnostics.ps1`"" | Out-Null
+ Start-Process "$env:WINDIR\System32\conhost.exe" -WindowStyle Hidden `
+  -ArgumentList "--headless `"C:\Program Files\PowerShell\7\pwsh.exe`" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$root\tools\Watch-NetworkDiagnostics.ps1`"" | Out-Null
  Write-RebootTrace $trace 'diagnostics-dispatched' @{Script='Watch-NetworkDiagnostics.ps1'}
 }catch{Write-RebootTrace $trace 'diagnostics-launch-error' @{Message=$_.Exception.Message}}
 

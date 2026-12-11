@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Runs every repo-level check over versioned and new, non-ignored source files.
 
@@ -29,7 +29,7 @@
 .PARAMETER Check
     Run one check by short name and skip the rest. Names are listed by
     `-Check list`. Use this while fixing a single failure instead of waiting
-    for all nine.
+    for all four checks.
 
 .PARAMETER RepoRoot
     Check a different checkout. Defaults to the repo this script lives in.
@@ -281,8 +281,23 @@ function Get-GroupType {
 #   * one 40-char hostname label in a vendored hosts list.
 # Nothing here is a secret, and each entry says why it is allowed to stay.
 $KnownHexDigests = @{
+    '10446c397f74a344b60c6528037f2d125f9a8b6c545fafb9c3086a383b1da1cd' = 'Recorded runtime configuration SHA-256 in AMAZON-SPEEDUP.md'
+    '23fe741fb4af5e1a30cd3cbef584edc8866c6448926563836f181b28eac7296d' = 'Recorded runtime configuration SHA-256 in 2026-11-04-xvideos.md'
+    '911732bb1fe734a9261d99c57101bc629f539c95295ac23c1b7b001b74e3975a' = 'Recorded runtime configuration SHA-256 in 2026-11-04-youtube.md'
+    'c4afd6d4053cc3a58e057e59709cb7ff864c4e56f0d657ec4c7e23638c91756d' = 'Recorded runtime configuration SHA-256 in 2026-11-10.md'
+    '2288583c20d976eb0f4723f5808a6c7b6635b22ad0b2b3e6be8452d3e703700e' = 'Recorded runtime configuration SHA-256 in 2026-11-10.md'
+    '35d16142a7dc9f760456f4252f721c0a71532b0864112bb23aa9d10af33ca751' = 'Recorded runtime configuration SHA-256 in 2026-11-11.md'
+    'e41aac5ce3a57b4da9391ac86ab8087d540ca054aa4dfda50f69be6133d76071' = 'Recorded runtime configuration SHA-256 in 2026-11-11.md'
+    '170d2afe9acc2e5d37e7d32167f91517007bd618a540c384a1e29ddf3762b06c' = 'Recorded runtime configuration SHA-256 in 2026-11-26-codex-connection.md'
+    'c49545b33a750d19b6cf2986682c7a4560878ac798df4203fa5bc6c57aecdfc3' = 'Recorded runtime configuration SHA-256 in 2026-11-26-codex-connection.md'
     'CB3A6BE55421B9478CE810BC785AFF4A86DFE0425EC139C2CC99F6275ECA486D' = 'SHA256 of hypomux-distribution.ps1 -DryRun output, quoted in docs + design.html'
     '8c953efe117cb4ee14eaffe2b417623a104ce4e6'                         = 'hostname label in tools\hosts-repos (vendored hosts list)'
+    'C7DA892A837BB77CF2A8D1FFB070D8EE2B7282BCF7278A767F36AFAC92319D6A' = 'SHA256 of the Codex config.toml backup in 2026-12-03-codex-connection.md'
+    '3e8e60a8ee1846efb6be17d1cd068e31'                                 = 'random GUID suffix of a handoff commit marker in docs/tasks/WISE-SPEEDUP.md'
+    '1333548CE29D387378C3EFE74C93822ADED759E81ACB1CCE65FBD9F36B597833' = 'SHA256 of config-after.yaml recorded in docs/tasks/WISE-SPEEDUP.md'
+    '5975154E5DBB0E2CA55E8BEB4582A478025892238B4E26D4A0588317441C47C8' = 'SHA256 of the repaired Codex config.toml in 2026-12-03-codex-connection.md'
+    'C8E2FC8C4BB520306520D5676DF6777A96D85F42ED7C96872E35E87AA0E9333D' = 'SHA256 of the Windows Codex config.toml backup in 2026-12-03-codex-connection.md'
+    'E16D92951E2E0097F7761C2F2417FF9E512048496F0F6923F330FCC509758A89' = 'Recorded runtime configuration SHA-256 in 2026-12-03-codex-connection.md'
 }
 
 $AllowedBase64 = @('AAAAAAAAAAAAAAAAAAAAAA==')   # the template's deliberate dummy ss key
@@ -394,12 +409,12 @@ if (-not $Check -or $Check -eq 'parse') {
 if (-not $Check -or $Check -eq 'secrets') {
     $results['secrets'] = Invoke-Check 'secrets' {
 
-        # -- (a) the three placeholders the template must keep ---------------
+        # -- (a) the regional credential placeholders the template must keep ---------------
         if (-not $ConfigExists) {
             Add-Failure "missing $ConfigRel" -File $ConfigRel
         } else {
             $cfgText = Get-TextFile -Root $RepoRoot -Rel $ConfigRel
-            foreach ($needle in @('REPLACE-LA-OMRIN-UUID', 'REPLACE-TOKYO-OMRIN-UUID', '__HY2_PASSWORD__')) {
+            foreach ($needle in @('REPLACE-UUID-LA', 'REPLACE-UUID-TOKYO', '__HY2_PASSWORD__', '__TOKYO_HY2_PASSWORD__')) {
                 if ($cfgText -notlike "*$needle*") {
                     Add-Failure "template is missing the redaction placeholder $needle - removing the marker is not redaction" -File $ConfigRel
                 }
@@ -576,7 +591,7 @@ if (-not $Check -or $Check -eq 'control') {
         # .md breaks a parser or a renderer, while the same byte inside a
         # vendored binary-looking file is not this check's business.
         $textExt = @('.ps1', '.psm1', '.psd1', '.bat', '.cmd', '.md', '.yml', '.yaml', '.json',
-                     '.html', '.txt', '.conf', '.mobileconfig', '.gitignore', '.gitattributes', '.example')
+                     '.html', '.txt', '.conf', '.mobileconfig', '.vbs', '.gitignore', '.gitattributes', '.example')
         $ctrlRe = [regex]'[\x00-\x08\x0B\x0C\x0E-\x1F]'
         $scanned = 0
         foreach ($rel in $Files) {

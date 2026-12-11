@@ -1,5 +1,7 @@
 # Documentation index
 
+> Native workspace scope (reviewed 2026-11-07): these canonical interfaces are reconciled with the sanitized toolkit source. This working tree also contains pending implementation and private deployment evidence. Runtime state is unverified here; source CI does not certify this checkout. See the native scope notes in Development and the documentation index.
+
 The maintained source documentation describes the published implementation. Commands use the repository root in a Windows shell unless explicitly labeled otherwise. Runtime state, saved selections and device identity must be checked independently before live changes.
 
 | Guide | Owns |
@@ -13,8 +15,8 @@ The maintained source documentation describes the published implementation. Comm
 | [Development](current/DEVELOPMENT.md) | Dependencies, offline checks, tests, source export and CI |
 | [Contributing](../CONTRIBUTING.md) | Ownership, privacy and review expectations |
 | [0.0.3 review](current/RELEASE-0.0.3.md) | Release design and implementation scope |
-| [Release verification](verification/2026-11-07-toolkit-0.0.3-publication.md) | Dated source validation, not current machine health |
-| [Documentation audit](verification/2026-11-07-documentation-audit.md) | Coverage, source/private disposition, validation and unresolved gaps |
+| [Native release verification](verification/2026-11-07-toolkit-0.0.3.md) | Dated source validation, not current machine health |
+| [Native documentation review](verification/2026-11-07-native-documentation-review.md) | Coverage, source/private disposition, validation and unresolved gaps |
 
 ## Historical evidence
 
@@ -27,3 +29,7 @@ Private task notes and incident receipts referenced by earlier indexes were not 
 Keep one canonical owner per topic as above. Link to the owner rather than copying procedures. Verify claims against source, distinguish template defaults from deployed values, and label every operational command that changes processes, tasks, routes, proxy settings or files. Keep historical outcomes dated and qualify what was actually measured.
 
 Run `python tools/Check-Docs.py` for root/`docs/` Markdown inline local links and anchors, then repository audits. The checker does not fetch external links, execute examples, parse embedded HTML or validate reference-style Markdown. Review those separately. New public docs must contain no private endpoints, credentials, hardware secrets or raw provider payloads.
+
+## Native historical and private context
+
+The canonical guides above are revised for current interfaces. Native dated task/verification records and the local `docs/current/HANDOFF.md` remain local historical/operational context with their original dates. They do not certify today's routes or provider results. The sanitized source audit is separately available in the publication checkout; no raw private evidence was exported.

@@ -1,17 +1,19 @@
 # Configuration reference
 
+> Native workspace scope (reviewed 2026-11-07): these canonical interfaces are reconciled with the sanitized toolkit source. This working tree also contains pending implementation and private deployment evidence. Runtime state is unverified here; source CI does not certify this checkout. See the native scope notes in Development and the documentation index.
+
 [Documentation index](../README.md) · [Architecture](ARCHITECTURE.md) · [Operations](OPERATIONS.md)
 
-This reference describes published source defaults, reviewed 2026-11-07. Private deployed YAML, saved selectors, actual adapters and ICS ownership can differ.
+The installed JSON profiles are machine-specific. Source archives use the profiles in `config/examples/`. Private deployed YAML, saved selectors, actual adapters and ICS ownership can differ.
 
 ## Sources and application method
 
 | Source | Meaning | How changes take effect |
 |---|---|---|
-| [network-architecture.json](../../config/network-architecture.json) | `mode: mihomo`, native transport metadata, standby and hotspot preference | Consumed by builders and relevant hotspot/recovery helpers |
-| [mihomo-adapters.json](../../config/mihomo-adapters.json) | Identity, logical slot, static address, metrics, optional MTU | Recovery code, subject to applicable guards |
-| [dispatch-policy.json](../../config/dispatch-policy.json) | Generated structures and runtime allocation policy | Structural edits need generation/activation; running controller rereads policy |
-| [codex-cloud-tunnel.json](../../config/codex-cloud-tunnel.json) | Auxiliary destination host-route tunnel | Watcher iterations; some non-address edits need a planned lifecycle change |
+| [network-architecture.json](../../config/examples/network-architecture.json) | `mode: mihomo`, native transport metadata, standby and hotspot preference | Consumed by builders and relevant hotspot/recovery helpers |
+| [mihomo-adapters.json](../../config/examples/mihomo-adapters.json) | Identity, logical slot, static address, metrics, optional MTU | Recovery code, subject to applicable guards |
+| [dispatch-policy.json](../../config/examples/dispatch-policy.json) | Generated structures and runtime allocation policy | Structural edits need generation/activation; running controller rereads policy |
+| [codex-cloud-tunnel.json](../../config/examples/codex-cloud-tunnel.json) | Auxiliary destination host-route tunnel | Watcher iterations; some non-address edits need a planned lifecycle change |
 | [mihomo-config.template.yaml](../../config/mihomo-config.template.yaml) | Sanitized baseline, placeholders and ordered policy | Provisioning input only; never overwrite live YAML |
 | `runtime/config.yaml` and providers | Private effective main-core configuration | Core startup or explicit activation |
 | `state/` | Diagnostics, locks, snapshots, selections and recovery receipts | Producer-specific; preserve as private operational evidence |
@@ -34,11 +36,9 @@ A source clone does not provide the private egress listener, engine binary or us
 
 ## Adapter identity addressing and metrics
 
-Managed logical slots are `win_turbo_phone`, `pisen_2026_10`, `jd_5G` and `pisen_2026_03`. `interfaceBindings` maps the phone slot to `iPhone 17 pro max`; the adapter map records `proxySlot` for the same correspondence. The public MACs are placeholders; recorded GUID/PnP fields and private subnet values still require review for a new machine. Missing or ambiguous device identity is left unchanged rather than guessed from a friendly name.
+The four managed slots are `win_turbo_phone`, `pisen_2026_10`, `jd_5G` and `pisen_2026_03`. In the installed policy, `interfaceBindings` and `proxySlot` associate a logical slot with a Windows interface. Provision the adapter identities, addressing, route metrics and hotspot preference for the target machine. The ZIP supplies locally administered sample MACs and starts with hotspot sharing and the auxiliary cloud tunnel disabled.
 
-Declared interface/default-route metric pairs are JD 10/0, phone 20/5, older Pisen 30/10, newer Pisen 40/30. The expected sums describe preferences, not verified current routes. Static IPv4 is declared only for JD and older Pisen; other addressing is device supplied. Newer Pisen declares IPv4 MTU 1400, an investigated path-specific setting rather than a universal recommendation.
-
-`hotspotUplink.enabled` is true, with preference JD, older Pisen, newer Pisen, phone. Legacy `standbyAdapters` lists JD; the dispatch overlay is applied after that legacy pool policy. Both fallback-order arrays must list every logical slot exactly once, so they cannot express an excluded shared adapter.
+The source template uses reserved example servers for LA and Tokyo. It defines separate regional transports, a Wi-Fi path and application health checks. Replace credentials, certificate names, server addresses and interface aliases during provisioning. A rebuild preserves operator-bound paths and service group order. `regionalPools` can set the ordered `active` and `standby` slots of an individual bulk region. The two regional service groups still have their own independent candidates.
 
 ## Dispatch settings
 

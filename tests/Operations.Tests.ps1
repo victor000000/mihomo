@@ -53,7 +53,7 @@ Describe 'Recovery endpoint ownership and environment decisions' {
 Describe 'Owned process decisions (no real process queries or termination)' {
     It 'includes only full-path supervisors, their children, and the installed engine' {
         $processes = @(
-            (New-ProcessFixture 10 1 pwsh.exe 'pwsh -File "C:\repo space\src\proxy\AliyunTunnel.ps1"')
+            (New-ProcessFixture 10 1 pwsh.exe 'pwsh -File "C:\repo space\tools\Watch-CodexCloudTunnel.ps1"')
             (New-ProcessFixture 11 10 ssh.exe 'ssh -D 1080')
             (New-ProcessFixture 12 11 ssh.exe 'nested child')
             (New-ProcessFixture 20 1 ssh.exe 'unrelated ssh')
@@ -158,4 +158,3 @@ Describe 'Native argument boundaries' {
         ConvertTo-WindowsNativeArgument 'C:\path with spaces\' | Should -Be '"C:\path with spaces\\"'
     }
 }
-

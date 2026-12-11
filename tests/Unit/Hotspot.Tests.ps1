@@ -64,6 +64,7 @@ Describe 'hotspot lifecycle with an isolated Windows adapter' {
         $r = Invoke-Fixture $f
         $r.Success | Should -BeTrue
         $r.Reason | Should -Be 'Healthy'
+        $r.Started | Should -BeFalse
         @($f.Device.Events | Where-Object { $_ -in 'stop', 'start' -or $_ -like 'set:*' }).Count | Should -Be 0
     }
 
@@ -72,6 +73,7 @@ Describe 'hotspot lifecycle with an isolated Windows adapter' {
         $r = Invoke-Fixture $f start
         $r.Success | Should -BeTrue
         $r.State | Should -Be 'On'
+        $r.Started | Should -BeTrue
         $f.State.ap_started | Should -Be $script:Now.ToString('o')
     }
 
@@ -406,6 +408,43 @@ Describe 'hotspot snapshot serialization' {
         $state.ContainsKey('wlan_seen') | Should -BeTrue
         $snapshot = New-HotspotSnapshot -State On -Uplink 'jd_5G' -Now $script:Now
         ($snapshot | ConvertTo-Json -Depth 4 | ConvertFrom-Json).uplink | Should -Be 'jd_5G'
+    }
+}
+
+Describe 'hotspot ICS uplink ownership' {
+    BeforeEach {
+        $script:SharingConnections = @(
+            [pscustomobject]@{ Name = 'CodexCloud'; SharingEnabled = $false; SharingConnectionType = 0 }
+            [pscustomobject]@{ Name = 'AP'; SharingEnabled = $true; SharingConnectionType = 1 }
+            [pscustomobject]@{ Name = 'pisen_2026_10'; SharingEnabled = $true; SharingConnectionType = 0 }
+        )
+        $script:SharingManager = [pscustomobject]@{ Connections = $script:SharingConnections }
+        $script:SharingManager | Add-Member ScriptMethod EnumEveryConnection { return $this.Connections }
+        $script:SharingManager | Add-Member ScriptMethod INetSharingConfigurationForINetConnection { param($Connection) return $Connection }
+        $script:SharingManager | Add-Member ScriptMethod NetConnectionProps { param($Connection) return $Connection }
+    }
+
+    It 'finds the public ICS owner even with a tunnel first and a private AP' {
+        Get-HotspotSharedUplink -CreateSharingManager { $script:SharingManager } | Should -Be 'pisen_2026_10'
+    }
+
+    It 'does not depend on connection enumeration order' {
+        [array]::Reverse($script:SharingManager.Connections)
+        Get-HotspotSharedUplink -CreateSharingManager { $script:SharingManager } | Should -Be 'pisen_2026_10'
+    }
+
+    It 'returns unknown when no connection has public sharing enabled' {
+        $script:SharingConnections[2].SharingEnabled = $false
+        Get-HotspotSharedUplink -CreateSharingManager { $script:SharingManager } | Should -Be ''
+    }
+
+    It 'returns unknown for ambiguous public ownership' {
+        $script:SharingConnections[0].SharingEnabled = $true
+        Get-HotspotSharedUplink -CreateSharingManager { $script:SharingManager } | Should -Be ''
+    }
+
+    It 'returns unknown if ICS inspection fails instead of choosing a tunnel' {
+        Get-HotspotSharedUplink -CreateSharingManager { throw 'ICS unavailable' } | Should -Be ''
     }
 }
 

@@ -41,6 +41,25 @@
 #    4. verifies: the store no longer records a proxy, the app no longer dials it,
 #       and api.deepseek.com answers on the raw OS route.
 #
+#  TWO MODES - AND WHY THE VERDICT DEPENDS ON WHICH ONE IS LIVE
+#    The steps above assume the deployment this tool was written for: no proxy,
+#    and any store record or app-server socket to 127.0.0.1:7897 is the trap.
+#    The toolkit also runs in its normal managed-proxy deployment, where 7897 IS
+#    mihomo and Codex is supposed to use it. Measured 2026-11-08: api.openai.com
+#    resets on the raw OS route (curl 35) and answers through 7897 (HTTP 401), so
+#    treating that socket as a failure - and clearing the store it mirrors - would
+#    take the app off its only working path. tools\CodexNetworkMode.ps1 decides
+#    which mode is live:
+#      managed-proxy  7897 listens and carries the API -> the app's socket to it
+#                     is correct and a store record for it is expected
+#      proxy-dead     7897 is gone or does not carry the API -> the original
+#                     SynSent repair, unchanged
+#      direct/pac/external
+#                     no managed proxy is live; the store must be clean
+#    The same reading is already in docs\verification\2026-10-30.md: "7897
+#    answers, so a cached 127.0.0.1:7897 value is a working proxy rather than the
+#    SynSent trap".
+#
 #  Usage (fix-codex.bat wraps this file):
 #    fix-codex.bat                 diagnose, repair, verify (closes + reopens Codex)
 #    fix-codex.bat --dry           diagnose + report only, change nothing
@@ -172,6 +191,16 @@ function Test-Port([int]$Port) {
     } catch { return $false } finally { $c.Close() }
 }
 
+# The decision file: proxy-mode classification as pure functions (no I/O, no
+# process control). Without it this tool would have to guess, and guessing is
+# what produced the false failure this load exists to remove.
+$modeHelper = Join-Path $repo 'tools\CodexNetworkMode.ps1'
+if (-not (Test-Path -LiteralPath $modeHelper)) {
+    Write-Host "  [fail ] tools\CodexNetworkMode.ps1 is missing at $modeHelper - cannot classify the proxy path" -ForegroundColor Red
+    exit 1
+}
+. $modeHelper
+
 # =============================================================================
 #  0. the state that decides the outcome
 # =============================================================================
@@ -241,6 +270,16 @@ Log-Command 'the running app and the port it wants' {
     "WinHTTP          : $(if ($whDirect) { 'direct' } else { 'a proxy is set' })"
 }
 
+# Provisional mode: registry + port only. Step 2 re-runs this with the two live
+# probes, so a port that answers but does not carry the API is still caught.
+$proxyMode = Get-CodexProxyMode -ProxyEnable $sysProxy.ProxyEnable -ProxyServer $sysProxy.ProxyServer -AutoConfigUrl $sysProxy.AutoConfigURL -PortListening $port7897
+Log-Command 'the proxy path this deployment expects' {
+    "mode     : $($proxyMode.Mode)"
+    "endpoint : $(if ($proxyMode.Host) { "$($proxyMode.Host):$($proxyMode.Port)" } else { '(none)' })"
+    "why      : $($proxyMode.Reason)"
+}
+$managedPort = [int]$proxyMode.Port
+
 # =============================================================================
 #  1. the app's OWN evidence
 # =============================================================================
@@ -266,17 +305,33 @@ if (-not (Test-Path -LiteralPath $helper)) {
         }
     }
     foreach ($s in $storeSummary) {
-        if ($s.Recorded) {
-            Say 'fail' "private store records a proxy the app will dial: $($s.Proxies)  ($($s.File))"
+        if (-not $s.Readable) {
+            # UNKNOWN is never clean. Under a managed proxy it is also not a
+            # problem: Codex holds its own hive open while it runs, and the live
+            # proxy path is the evidence that matters.
+            if ($proxyMode.Mode -eq 'managed-proxy') {
+                Say 'skip' "private store is locked by the running app ($($s.File)) - no store verdict while Codex runs"
+            } else {
+                Say 'warn' "private store could not be read ($($s.File)) - UNKNOWN, not clean"
+            }
+            continue
+        }
+        if (-not $s.Recorded) {
+            Say 'ok' "private store records no proxy ($($s.File))"
+            continue
+        }
+        # A record is only a defect when it is not the proxy this deployment is
+        # actually using; see tools\CodexNetworkMode.ps1 for the distinction.
+        $perFile = Get-CodexStoreVerdict -RecordedProxies ($s.Proxies -split ',\s*') -Mode $proxyMode.Mode -ManagedPort $managedPort
+        if ($perFile.Verdict -eq 'expected') {
+            Say 'ok' "private store records the live managed proxy: $($s.Proxies)  ($($s.File))"
+        } else {
+            Say 'warn' "private store records a proxy the app will dial: $($s.Proxies)  ($($s.File))"
             foreach ($p in ($s.Proxies -split ',\s*')) {
                 if ($p -match ':(\d+)$' -and -not (Test-Port ([int]$Matches[1]))) {
                     Say 'warn' "  and nothing is listening on $p - every request to it will hang in SynSent"
                 }
             }
-        } elseif ($s.Readable) {
-            Say 'ok' "private store records no proxy ($($s.File))"
-        } else {
-            Say 'warn' "private store could not be read ($($s.File)) - UNKNOWN, not clean"
         }
     }
 }
@@ -292,26 +347,61 @@ Log-Command 'the app log: proxy failures in the newest desktop log' {
     "lines mentioning a proxy: $($hits.Count)"
     foreach ($h in ($hits | Select-Object -Last 5)) { $h.Line.Trim().Substring(0, [Math]::Min(220, $h.Line.Trim().Length)) }
 }
+# Judge the log on its recency, not its existence: the newest file keeps every
+# failure until rotation, so a timeout repaired minutes ago would otherwise fail
+# every later run. The exit code claims to describe the state at the END.
+$proxyErrWindow = 5
 $proxyErrLog = $false
 try {
     $newest = Get-ChildItem -Recurse -File $logRoot -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if ($newest) {
-        $proxyErrLog = [bool](Select-String -Path $newest.FullName -Pattern 'ERR_PROXY_CONNECTION_FAILED' -ErrorAction SilentlyContinue)
+        $cutoff = (Get-Date).ToUniversalTime().AddMinutes(-$proxyErrWindow)
+        $recentErr = @(Select-String -Path $newest.FullName -Pattern 'ERR_PROXY_CONNECTION_FAILED' -ErrorAction SilentlyContinue | Where-Object {
+            if ($_.Line -match '^(?<ts>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)') {
+                $stamp = [datetime]::MinValue
+                if ([datetime]::TryParse($Matches['ts'], [Globalization.CultureInfo]::InvariantCulture,
+                        ([Globalization.DateTimeStyles]::AssumeUniversal -bor [Globalization.DateTimeStyles]::AdjustToUniversal), [ref]$stamp)) {
+                    $stamp -ge $cutoff
+                } else { $true }
+            } else { $true }
+        })
+        $proxyErrLog = $recentErr.Count -gt 0
+        if ($proxyErrLog) { $proxyErrLast = $recentErr[-1].Line.Trim() }
     }
 } catch { }
-if ($proxyErrLog) { Say 'fail' 'the app log shows net::ERR_PROXY_CONNECTION_FAILED - the proxy layer is the failing hop' }
+if ($proxyErrLog) {
+    Say 'fail' "the app log shows net::ERR_PROXY_CONNECTION_FAILED within the last $proxyErrWindow minutes - the proxy layer is the failing hop"
+    if ($proxyErrLast) { Say 'fail' ("  most recent: " + $proxyErrLast.Substring(0, [Math]::Min(200, $proxyErrLast.Length))) }
+} else {
+    Say 'ok' "no net::ERR_PROXY_CONNECTION_FAILED in the last $proxyErrWindow minutes"
+}
 
-# Ground truth: where the app-server is actually dialling.
+# Ground truth: where the app-server is actually dialling. What counts as a
+# failure depends on the mode: under a live managed proxy a socket to 7897 is
+# the correct path, and the trap is a socket to a port that mode says is not
+# serving. The old version failed every socket to 7897, which is exactly the
+# false alarm this repair removes.
 $conns = Get-CodexConnection
 Log-Command 'live app-server sockets' {
     if (-not $conns.Count) { '(none)' }
     foreach ($c in $conns) { "pid $($c.Pid)  $($c.State)  -> $($c.Remote)" }
 }
-$dialingProxy = @($conns | Where-Object { $_.Port -eq 7897 })
-$dialingDirect = @($conns | Where-Object { $_.Ip -in @('111.32.200.78', '39.156.8.67') })
-if ($dialingProxy.Count) { Say 'fail' "the app-server is dialling 127.0.0.1:7897 ($($dialingProxy[0].State)) - the cached proxy" }
-elseif ($dialingDirect.Count) { Say 'ok' 'the app-server is talking to api.deepseek.com directly' }
-else { Say 'skip' 'no app-server connection to judge right now (it is idle until you send a message)' }
+$socketVerdicts = @{}
+foreach ($c in $conns) {
+    $socketVerdicts["$($c.Pid)|$($c.Remote)"] = Get-CodexSocketVerdict -Port $c.Port -Mode $proxyMode.Mode -ManagedPort $managedPort
+}
+$dialingProxy = @($conns | Where-Object { $_.Port -eq $managedPort })
+$dialingDirect = @($conns | Where-Object { $_.Port -eq 80 -or $_.Port -eq 443 })
+$deadDial = @($conns | Where-Object { -not $socketVerdicts["$($_.Pid)|$($_.Remote)"].Ok })
+if ($deadDial.Count) {
+    Say 'fail' ("the app-server is dialling a proxy that no live path backs ({0}: {1})" -f $deadDial[0].Remote, $socketVerdicts["$($deadDial[0].Pid)|$($deadDial[0].Remote)"].Text)
+} elseif ($dialingProxy.Count -and $proxyMode.Mode -eq 'managed-proxy') {
+    Say 'ok' "the app-server is using the managed proxy on port $managedPort ($($dialingProxy[0].State)) - the correct path for this deployment"
+} elseif ($dialingDirect.Count) {
+    Say 'ok' 'the app-server is talking to the network directly'
+} else {
+    Say 'skip' 'no app-server connection to judge right now (it is idle until you send a message)'
+}
 
 # =============================================================================
 #  2. the raw route, which must work regardless of any proxy
@@ -320,27 +410,46 @@ Step '2. can the machine reach api.deepseek.com at all (raw OS route)'
 $direct = Invoke-Probe $api ''
 if ($direct.Ok) { Say 'ok' "raw OS route : OK  HTTP $($direct.Code)  ip $($direct.Ip)" }
 else { Say 'fail' "raw OS route : did NOT answer (exit $($direct.Exit)) - that is upstream of Codex; run fix-deepseek.bat first" }
+$viaProxyOk = $null
 if ($port7897) {
     $viaProxy = Invoke-Probe $api 'http://127.0.0.1:7897'
-    if ($viaProxy.Ok) { Say 'ok' "via 7897      : OK  HTTP $($viaProxy.Code)  (something IS serving that port)" }
+    $viaProxyOk = [bool]$viaProxy.Ok
+    if ($viaProxy.Ok) { Say 'ok' "via 7897      : OK  HTTP $($viaProxy.Code)  (the port answers and carries the API)" }
     else { Say 'warn' "via 7897      : FAILED (exit $($viaProxy.Exit)) - the port answers but does not carry the API" }
 } else {
     Say 'skip' 'via 7897      : nothing listening - correct for a direct setup'
 }
 
+# The two probes are what settle the mode: a listening port that cannot carry
+# the API is not a usable managed proxy, and a direct route that works is what
+# makes the store the only thing that needs clearing.
+$proxyMode = Get-CodexProxyMode -ProxyEnable $sysProxy.ProxyEnable -ProxyServer $sysProxy.ProxyServer -AutoConfigUrl $sysProxy.AutoConfigURL -PortListening $port7897 -ProxyCarriesApi $viaProxyOk -DirectReachable ([bool]$direct.Ok)
+if ($proxyMode.Healthy -eq $false) { Say 'fail' "proxy path    : mode=$($proxyMode.Mode) - $($proxyMode.Reason)" }
+else { Say 'ok' "proxy path    : mode=$($proxyMode.Mode) - $($proxyMode.Reason)" }
+
 # =============================================================================
 #  3. what is wrong
 # =============================================================================
 Step '3. what is wrong'
-$storeTrap = @($storeSummary | Where-Object { $_.Recorded }).Count -gt 0
+$recordedProxies = @($storeSummary | Where-Object { $_.Recorded } | ForEach-Object { $_.Proxies -split ',\s*' } | Where-Object { $_ })
+$storeVerdict = Get-CodexStoreVerdict -RecordedProxies $recordedProxies -Mode $proxyMode.Mode -ManagedPort $managedPort
+$storeTrap = ($storeVerdict.Verdict -eq 'stale')
+$storeExpected = ($storeVerdict.Verdict -eq 'expected')
 $storeUnknown = @($storeSummary | Where-Object { -not $_.Readable }).Count -gt 0
 
-if ($storeTrap) {
+if ($proxyMode.Mode -eq 'proxy-dead') {
     $script:issues++
-    Say 'warn' 'DIAGNOSIS: the Codex MSIX private store holds a proxy. The app reads that store and never HKCU, so no Windows-level repair reaches it.'
+    Say 'fail' "DIAGNOSIS: $($proxyMode.Reason). Every Codex request that follows the system proxy will hang or fail on it - repair the proxy path (start-network.bat) or switch the proxy off, then re-run."
+} elseif ($storeTrap) {
+    $script:issues++
+    Say 'warn' ("DIAGNOSIS: {0}. The app reads that store and never HKCU, so no Windows-level repair reaches it." -f $storeVerdict.Reason)
+} elseif ($storeExpected) {
+    Say 'ok' "DIAGNOSIS: $($storeVerdict.Reason) - expected, not the trap"
+} elseif ($storeUnknown -and $proxyMode.Mode -ne 'managed-proxy') {
+    $script:issues++
+    Say 'warn' 'DIAGNOSIS: the store could not be read (Codex holds it open) and no managed proxy proves the path. Close the app and re-run for a store verdict.'
 } elseif ($storeUnknown) {
-    $script:issues++
-    Say 'warn' 'DIAGNOSIS: the store could not be read (Codex holds it open). Close the app and re-run to get a verdict.'
+    Say 'skip' 'DIAGNOSIS: the store is locked while Codex runs - normal here, and the managed proxy proven above is the path the app is using'
 } else {
     Say 'ok' 'DIAGNOSIS: the private store is clean - if Codex still fails, the cause is elsewhere (proxy env vars, DNS, or the API itself)'
 }
@@ -358,10 +467,20 @@ $say = { param($Tag, $Text)
 if ($DryRun) {
     Say 'skip' 'DRY RUN - no repair attempted'
     if ($storeTrap) { Say 'skip' 'would clear the private store (tier 1 reg load, else tier 2 retire), then reopen Codex' }
+    elseif ($storeExpected) { Say 'skip' 'nothing would be cleared: the store records exactly the live managed proxy' }
 } elseif (-not (Test-Path -LiteralPath $helper)) {
     Say 'fail' 'cannot repair: tools\CodexProxyCache.ps1 is missing'
-} elseif (-not $storeTrap -and -not $storeUnknown) {
-    Say 'skip' 'nothing to repair in the private store'
+} elseif (-not $storeTrap) {
+    # Do not touch a store the app needs. A locked store under a live managed
+    # proxy is the normal state while Codex runs, not a defect: killing the app
+    # to re-read it would restart the user's session for no repair.
+    if ($storeExpected) {
+        Say 'skip' "nothing to repair: the store records the live managed proxy (port $managedPort), which carries the API - clearing it would take Codex off the working path"
+    } elseif ($storeUnknown) {
+        Say 'skip' 'nothing to repair: the store is locked while Codex runs, so it cannot be judged; the managed proxy path above is healthy'
+    } else {
+        Say 'skip' 'nothing to repair in the private store'
+    }
 } else {
     # This tool owns the app's lifecycle, NOT the helper. The store is locked while
     # Codex runs, and it has to stay closed until the store has been READ BACK to
@@ -410,10 +529,17 @@ Log-Command 'the store after the repair' {
     foreach ($f in $files) { "$($f.Name)  $($f.Length) bytes" }
     "proxies still recorded: $($after.Count)"
 }
+$afterVerdict = Get-CodexStoreVerdict -RecordedProxies $after -Mode $proxyMode.Mode -ManagedPort $managedPort
 if ($DryRun) {
     Say 'skip' 'DRY RUN - nothing to verify'
-} elseif ($after.Count) {
-    Say 'fail' "the store STILL records a proxy: $($after -join ', ') - close Codex completely and re-run"
+} elseif ($afterVerdict.Verdict -eq 'stale') {
+    Say 'fail' "the store STILL records a proxy that no live path backs: $($after -join ', ') - close Codex completely and re-run"
+} elseif ($afterVerdict.Verdict -eq 'expected') {
+    Say 'ok' "the store records only the live managed proxy on port $managedPort - correct for this deployment"
+} elseif ($afterUnreadable) {
+    # Unreadable is UNKNOWN, never clean. It only blocks the verdict when no
+    # managed proxy proves the path; under one, the locked store is normal.
+    Say 'warn' 'the store is locked by the running app, so it cannot be read back - no store verdict, but the managed proxy path above is proven'
 } else {
     Say 'ok' 'the private store records no proxy - Codex will resolve the real Windows settings'
 }
@@ -435,7 +561,7 @@ if ($DryRun) {
         Say 'warn' ("could not reopen Codex automatically ({0}) - start it by hand" -f $_.Exception.Message)
     }
     $watch = 75
-    Log-Raw "watching app-server sockets for ${watch}s (7897 = still broken, an API ip = repaired)"
+    Log-Raw "watching app-server sockets for ${watch}s (a socket to the live path is the pass; a dead cached port is the failure)"
     $seen = @{}
     $end = (Get-Date).AddSeconds($watch)
     while ((Get-Date) -lt $end) {
@@ -446,13 +572,20 @@ if ($DryRun) {
         Start-Sleep -Milliseconds 500
     }
     foreach ($k in $seen.Keys) { Log-Raw "  [$($seen[$k])] $k" }
-    $bad  = @($seen.Keys | Where-Object { $_ -match ':7897$' })
-    $good = @($seen.Keys | Where-Object { $_ -match ':(443|80)$' -and $_ -notmatch ':7897$' })
+    # Judge each observed socket against the mode that is live NOW, not against a
+    # hard-coded 7897: under a managed proxy that port is the correct answer.
+    foreach ($k in $seen.Keys) {
+        if ($k -match ':(\d+)$') {
+            $verdict = Get-CodexSocketVerdict -Port ([int]$Matches[1]) -Mode $proxyMode.Mode -ManagedPort $managedPort
+            if (-not $verdict.Ok) { $bad += $k }
+            elseif ($verdict.Kind -in @('managed', 'direct')) { $good += $k }
+        }
+    }
     if ($bad.Count) {
-        Say 'fail' 'the reopened Codex is STILL dialling 127.0.0.1:7897 - the store was not cleared; send me the log'
+        Say 'fail' ("the reopened Codex is still dialling a port that is not the live path ({0}) - the store was not cleared as expected" -f $bad[0])
         $blocked = $true
     } elseif ($good.Count) {
-        Say 'ok' 'the reopened Codex is talking to the network directly (no 7897) - repaired'
+        Say 'ok' ("the reopened Codex is on the live path ({0}) - repaired" -f $good[0])
     } else {
         Say 'skip' 'no Codex socket yet - send it a message and watch the window; a healthy turn means repaired'
     }
@@ -464,16 +597,18 @@ if ($DryRun) {
 Write-Host ''
 Write-Host '======================= SUMMARY =======================' -ForegroundColor Cyan
 Write-Host ("  private store    : {0}" -f $(
-    if ($after.Count)        { "still records $($after -join ', ')" }
-    elseif ($afterUnreadable) { "UNKNOWN - $afterUnreadable file(s) could not be read (Codex holds them open), so this is NOT a clean verdict" }
-    else                     { 'no proxy recorded' }))
+    if ($afterVerdict.Verdict -eq 'expected') { "records the live managed proxy (port $managedPort) - expected" }
+    elseif ($afterVerdict.Verdict -eq 'stale') { "still records a proxy no live path backs: $($after -join ', ')" }
+    elseif ($afterUnreadable) { "UNKNOWN - $afterUnreadable file(s) could not be read (Codex holds them open)" }
+    else { 'no proxy recorded' }))
+Write-Host ("  proxy path       : {0} - {1}" -f $proxyMode.Mode, $proxyMode.Reason)
 Write-Host ("  raw OS route     : {0}" -f $(if ($direct.Ok) { "OK  HTTP $($direct.Code)" } else { 'did NOT answer' }))
 Write-Host ("  port 7897        : {0}" -f $(if ($port7897) { 'LISTENING' } else { 'closed' }))
 Write-Host ("  repairs made     : {0}" -f $script:fixed)
 Write-Host ("  open issues      : {0}" -f $script:issues)
 Write-Host ''
 Log-Raw ''
-Log-Raw "SUMMARY store=[$($after -join ', ')] unreadable=$afterUnreadable direct=[$($direct.Code)] port7897=$port7897 fixed=$($script:fixed) issues=$($script:issues) blocked=$blocked"
+Log-Raw "SUMMARY mode=$($proxyMode.Mode) store=[$($after -join ', ')] storeVerdict=$($afterVerdict.Verdict) unreadable=$afterUnreadable direct=[$($direct.Code)] port7897=$port7897 fixed=$($script:fixed) issues=$($script:issues) blocked=$blocked"
 foreach ($f in $script:fails) { Log-Raw "  FAIL: $f" }
 Write-Host "  log: $logFile" -ForegroundColor DarkGray
 Write-Host ''
@@ -484,8 +619,18 @@ Write-Host ''
 if ($DryRun) { exit 0 }
 # The exit code describes the state at the END, not the problem found at the start:
 # repairing something that WAS broken is a success. It is 1 only when something is
-# still wrong or could not be settled - a proxy still recorded, a store that could
-# not be read (UNKNOWN is not clean), the API unreachable, or the reopened app
-# still dialling the dead proxy.
-$finalOk = ($after.Count -eq 0) -and ($afterUnreadable -eq 0) -and $direct.Ok -and (-not $blocked)
+# still wrong or could not be settled - a live proxy path that cannot carry traffic,
+# a store that still records a proxy no live path backs, an UNKNOWN store with no
+# managed proxy to prove the path, or the reopened app still dialling a dead port.
+# A healthy managed-proxy deployment exits 0 even though Codex talks to 7897: that
+# is the designed path here, and failing it was the false alarm this file repairs.
+$pathOk = switch ($proxyMode.Mode) {
+    'managed-proxy' { [bool]$proxyMode.Healthy }
+    'proxy-dead'    { $false }
+    'direct'        { [bool]$direct.Ok }
+    default         { $true }
+}
+$helperMissing = -not (Test-Path -LiteralPath $helper)
+$storeBlocks = ($afterVerdict.Verdict -eq 'stale') -or ($afterUnreadable -gt 0 -and $proxyMode.Mode -ne 'managed-proxy')
+$finalOk = (-not $storeBlocks) -and $pathOk -and (-not $helperMissing) -and (-not $proxyErrLog) -and (-not $blocked)
 if ($finalOk) { exit 0 } else { exit 1 }

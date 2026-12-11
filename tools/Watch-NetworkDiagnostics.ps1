@@ -2,7 +2,23 @@
 # Every loop iteration is guarded: a transient WMI/DNS/HTTP failure is logged and the
 # observer keeps running, because a dead observer is invisible exactly when it is needed.
 [CmdletBinding()]
-param([switch]$Once,[ValidateRange(15,3600)][int]$IntervalSeconds=60,[ValidateRange(60,86400)][int]$ProbeIntervalSeconds=300)
+param(
+ [switch]$Once,
+ [ValidateRange(15,3600)][int]$IntervalSeconds=60,
+ [ValidateRange(60,86400)][int]$ProbeIntervalSeconds=300,
+ [switch]$FunctionsOnly
+)
+
+function Format-NetworkProbeLine($Probe) {
+ $exit = if ($null -eq $Probe.Exit) { 'unavailable' } else { $Probe.Exit }
+ $parts = @("exit=$exit")
+ if ($Probe.Result) { $parts += $Probe.Result }
+ if ($Probe.TimedOut) { $parts += 'timed out' }
+ if ($Probe.Error) { $parts += $Probe.Error }
+ return ('{0}: {1}' -f $Probe.Target, ($parts -join ' '))
+}
+
+if ($FunctionsOnly) { return }
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 Import-Module "$root\src\NetStack\RebootTrace.psm1" -Force
@@ -170,7 +186,12 @@ try {
     $reachable=@($probeResults|Where-Object {$_.Exit -eq 0 -and -not $_.TimedOut}).Count
     $verdict=if($reachable -eq 0){'unhealthy'}elseif($reachable -lt @($probeResults).Count){'degraded'}else{'healthy'}
     Write-RebootTrace $trace 'http-probe-summary' @{Verdict=$verdict;Reachable=$reachable;Total=@($probeResults).Count;Probes=$probeResults}
-    try{Set-Content (Join-Path $dir 'latest-probes.txt') -Value (@(('{0} verdict={1} reachable={2}/{3}' -f (Get-Date -Format o),$verdict,$reachable,@($probeResults).Count))+@($probeResults|ForEach-Object {"$($_.Target): $(if($_.HttpAndSeconds){$_.HttpAndSeconds}else{"exit=$($_.Exit) $($_.Error)"})"})) -Encoding UTF8}catch{}
+    try {
+     $probeSummary = @(('{0} verdict={1} reachable={2}/{3}' -f (Get-Date -Format o), $verdict, $reachable, @($probeResults).Count),
+      'fields=http_code dns connect tls first_byte total (seconds)')
+     $probeSummary += @($probeResults | ForEach-Object { Format-NetworkProbeLine $_ })
+     Set-Content -LiteralPath (Join-Path $dir 'latest-probes.txt') -Value $probeSummary -Encoding UTF8
+    } catch {}
     $lastProbe=Get-Date
    }
    if(-not $Once){Start-Sleep -Seconds $IntervalSeconds}

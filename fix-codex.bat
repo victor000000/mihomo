@@ -41,6 +41,11 @@ rem    fix-codex.bat                diagnose, repair, verify
 rem    fix-codex.bat --dry          report only, change nothing
 rem    fix-codex.bat --keep-codex   never close Codex (repairs only while it is shut)
 rem
+rem  It decides by mode before touching anything: while the managed proxy is live
+rem  (7897 listening and carrying the API) the app's socket to it and a store
+rem  record for it are the expected path, so --dry reports a pass and nothing is
+rem  cleared. Only a recorded proxy that no live path backs is repaired.
+rem
 rem  No administrator rights needed - the working repair tier lives inside your
 rem  own profile. It DOES need Codex closed: Windows holds that store open
 rem  exclusively while the app runs, which is why the default closes and reopens
@@ -71,8 +76,7 @@ shift
 goto parse
 :parsed
 
-echo.
-%PS% -NoProfile -ExecutionPolicy Bypass -File "%~dp0fix-codex.ps1" %ARGS%
-echo.
-timeout /t 12 /nobreak >nul
-exit /b 0
+rem Direct call, not conhost --headless: on this Windows build the conhost wrapper returned
+rem in ~80 ms without running or waiting for the child (measured 2026-11-13).
+%PS% -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0fix-codex.ps1" %ARGS%
+exit /b %errorlevel%

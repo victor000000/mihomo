@@ -1,8 +1,14 @@
 # Mihomo native networking toolkit
 
+> Native workspace scope (reviewed 2026-11-07): these canonical interfaces are reconciled with the sanitized toolkit source. This working tree also contains pending implementation and private deployment evidence. Runtime state is unverified here; source CI does not certify this checkout. See the native scope notes in Development and the documentation index.
+
 Toolkit **0.0.3** manages Windows proxy startup, adapter recovery, Mobile Hotspot/ICS, policy generation and local diagnostics. The Mihomo engine is a separate dependency with its own version. The supported architecture is native Windows networking; the hotspot SSID `HypoMux` is a retained name, not a requirement to run the retired HypoMux engine or an OMR VM.
 
 A public clone is sanitized source, not an installed network stack. It contains no engine binary, private runtime configuration, usable proxy credentials or measured guarantee for your hardware. Begin with [development](docs/current/DEVELOPMENT.md) for offline work, or [deployment prerequisites](docs/current/OPERATIONS.md#deployment-prerequisites) for an explicitly planned installation. Never overwrite an existing `runtime/config.yaml` with the template.
+
+**When the network fails on this PC**, double-click `recover-services.vbs` in File Explorer. Read the result in `state/service-recovery/latest.log`. The launcher and its dependencies are local. [Manual service recovery](docs/current/OPERATIONS.md#manual-service-recovery)
+
+To test the surviving routes when the Los Angeles and Tokyo Aliyun relays are unavailable, run `.\recover-services.ps1 -TestAliyunOutage` from the project folder in PowerShell. [Outage drill and results](docs/current/OPERATIONS.md#test-loss-of-the-los-angeles-and-tokyo-relays)
 
 ## Choose a workflow
 

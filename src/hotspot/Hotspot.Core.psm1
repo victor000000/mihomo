@@ -98,13 +98,14 @@ function Invoke-HotspotCommand {
             catch { $null = & $Adapter.Log 'diagnostic collection failed' }
         }
     }
-    function Complete([bool] $Success, [string] $Reason, [bool] $Fallback = $false) {
+    function Complete([bool] $Success, [string] $Reason, [bool] $Fallback = $false, [bool] $Started = $false) {
         $observed = Observe-State
         Save-State
         [pscustomobject]@{
             Success = $Success; Reason = $Reason; State = $observed
             SavedBand = [string](& $Adapter.GetBand)
-            Fallback = $Fallback; RestartPending = [bool]($State.band_restart_pending -or $State.restart_pending)
+            Fallback = $Fallback; Started = $Started
+            RestartPending = [bool]($State.band_restart_pending -or $State.restart_pending)
         }
     }
 
@@ -182,7 +183,7 @@ function Invoke-HotspotCommand {
                 $State.band_restart_pending = $false
                 $State.restart_pending = $false
                 if (-not $fallback) { $State.fallback_band = ''; $State.band_retry_after = '' }
-                return (Complete $true 'Healthy' $fallback)
+                return (Complete $true 'Healthy' $fallback ($status -eq 'Success'))
             }
             if ($attempt -eq 0) {
                 if (-not (Stop-Ap)) { return (Complete $false 'StopFailed' $fallback) }
@@ -211,7 +212,8 @@ function Invoke-HotspotCommand {
         Save-State
         return [pscustomobject]@{
             Success = $false; Reason = $reason; State = 'Unknown'; SavedBand = ''
-            Fallback = $false; RestartPending = [bool]($State.band_restart_pending -or $State.restart_pending)
+            Fallback = $false; Started = $false
+            RestartPending = [bool]($State.band_restart_pending -or $State.restart_pending)
         }
     }
 }
@@ -262,6 +264,34 @@ function New-HotspotSnapshot {
     }
 }
 
+function Get-HotspotSharedUplink {
+    [CmdletBinding()]
+    param(
+        [scriptblock] $CreateSharingManager = { New-Object -ComObject HNetCfg.HNetShare -ErrorAction Stop }
+    )
+
+    # Forwarding is also enabled on VPN/TUN interfaces. Only ICS ownership
+    # identifies the public adapter; enumeration order must not select a tunnel.
+    try {
+        $sharing = & $CreateSharingManager
+        $names = @(
+            foreach ($connection in $sharing.EnumEveryConnection()) {
+                $configuration = $sharing.INetSharingConfigurationForINetConnection($connection)
+                if ($configuration.SharingEnabled -and $configuration.SharingConnectionType -eq 0) {
+                    [string]$sharing.NetConnectionProps($connection).Name
+                }
+            }
+        )
+        if ($names.Count -eq 1 -and -not [string]::IsNullOrWhiteSpace($names[0])) {
+            return $names[0]
+        }
+    } catch {
+        Write-Verbose "ICS ownership unavailable: $($_.Exception.Message)"
+    }
+    # Unknown or ambiguous ownership must not invent a new current uplink.
+    return ''
+}
+
 function Select-HotspotUplink {
     [CmdletBinding()]
     param(
@@ -299,4 +329,4 @@ function Select-HotspotUplink {
     return [pscustomobject]@{ Name = ''; Source = 'system' }
 }
 
-Export-ModuleMember -Function New-HotspotState, Set-HotspotIntent, Update-HotspotSession, Invoke-HotspotCommand, Wait-HotspotTask, New-HotspotSnapshot, Select-HotspotUplink
+Export-ModuleMember -Function New-HotspotState, Set-HotspotIntent, Update-HotspotSession, Invoke-HotspotCommand, Wait-HotspotTask, New-HotspotSnapshot, Select-HotspotUplink, Get-HotspotSharedUplink

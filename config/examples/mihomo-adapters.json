@@ -1,0 +1,26 @@
+[
+  {
+    "name": "win_turbo_phone",
+    "mac": "02-00-00-00-00-01",
+    "interfaceMetric": 20,
+    "routeMetric": 0
+  },
+  {
+    "name": "pisen_2026_10",
+    "mac": "02-00-00-00-00-02",
+    "interfaceMetric": 30,
+    "routeMetric": 10
+  },
+  {
+    "name": "jd_5G",
+    "mac": "02-00-00-00-00-03",
+    "interfaceMetric": 40,
+    "routeMetric": 20
+  },
+  {
+    "name": "pisen_2026_03",
+    "mac": "02-00-00-00-00-04",
+    "interfaceMetric": 50,
+    "routeMetric": 30
+  }
+]

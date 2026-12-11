@@ -26,11 +26,11 @@
     foreach ($file in @(Get-ChildItem -LiteralPath $Root -File)) {
         if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
         if ($file.Name -match '(?i)(credential|password|secret|\.bak|\.tmp|\.log)') { continue }
-        if ($file.Name -in @('VERSION', '.gitignore', '.gitattributes') -or $file.Extension -in @('.ps1', '.psm1', '.psd1', '.bat', '.cmd', '.md', '.mobileconfig')) {
+        if ($file.Name -in @('VERSION', '.gitignore', '.gitattributes', 'recover-services.vbs') -or $file.Extension -in @('.ps1', '.psm1', '.psd1', '.bat', '.cmd', '.md', '.mobileconfig')) {
             $files.Add($file.Name)
         }
     }
-    foreach ($relative in @('config\mihomo-config.template.yaml', 'config\clashmi-recommended-rules.yaml', 'config\domestic-suffixes.txt', 'config\paid-mix.json', 'config\mihomo-adapters.json', 'config\network-architecture.json', 'config\dispatch-policy.json', 'config\codex-cloud-tunnel.json', 'runtime\mihomo-supervisor.ps1')) {
+    foreach ($relative in @('config\mihomo-config.template.yaml', 'config\clashmi-recommended-rules.yaml', 'config\domestic-suffixes.txt', 'config\paid-mix.json', 'config\examples\mihomo-adapters.json', 'config\examples\network-architecture.json', 'config\examples\dispatch-policy.json', 'config\examples\codex-cloud-tunnel.json', 'runtime\mihomo-supervisor.ps1')) {
         if (Test-Path -LiteralPath (Join-Path $Root $relative) -PathType Leaf) { $files.Add($relative) }
     }
     $pending = New-Object System.Collections.Queue
@@ -61,7 +61,7 @@ function Test-GeneratedRepositoryPath {
     [CmdletBinding()]
     param([string] $Path)
     $relative = ($Path -replace '\\', '/') -replace '^\./', ''
-    return ($relative -match '^(state/|artifacts/|\.tools/|runtime/(config[^/]*\.ya?ml(?:\..*)?$|rules/|providers/|ui(?:\.staging)?/|sing-box/|[^/]+\.(exe|dll|dat|db|log|err)(?:\..*)?$))')
+    return ($relative -match '^(state/|out/|artifacts/|\.tools/|runtime/(?!mihomo-supervisor\.ps1$))')
 }
 
 Export-ModuleMember -Function Get-RepositoryFile, Test-GeneratedRepositoryPath

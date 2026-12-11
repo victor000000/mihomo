@@ -1,0 +1,18 @@
+{
+  "mode": "mihomo",
+  "ordinaryTransport": "windows-direct",
+  "connectionBalance": true,
+  "standbyAdapters": [
+    "jd_5G"
+  ],
+  "hotspotUplink": {
+    "enabled": false,
+    "prefer": [
+      "win_turbo_phone",
+      "pisen_2026_10",
+      "jd_5G",
+      "pisen_2026_03"
+    ]
+  },
+  "dispatchPolicy": "config/dispatch-policy.json"
+}

@@ -260,6 +260,8 @@ while ($true) {
         $has1080 = $listenMap.ContainsKey('1080')
         $tnState = 'bad'
         if ($has1080) { $tnState = 'ok' } elseif ("$($taskStatus['AliyunTunnel'])" -eq 'Running') { $tnState = 'warn' }
+        # The native stack has no ssh tunnel: without its task or listener the tile is retired, not down.
+        elseif ("$($taskStatus['AliyunTunnel'])" -in @('absent', 'Disabled')) { $tnState = 'retired' }
         $sshUp = 'n/a'
         $sshProc = Get-Process ssh -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($sshProc) { $uu = (Get-Date) - $sshProc.StartTime; $sshUp = '{0}h {1}m' -f [int]$uu.TotalHours, $uu.Minutes }

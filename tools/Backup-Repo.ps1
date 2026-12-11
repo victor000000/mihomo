@@ -6,9 +6,9 @@
     A `git bundle` is the entire repository - every commit and every ref - in one
     file that git itself can read back:
 
-        git clone C:\Users\victo\mihomo-backups\mihomo-20261010-2345.bundle mihomo-restored
+        git clone %USERPROFILE%\mihomo-backups\mihomo-20261010-2345.bundle mihomo-restored
         # or, into an existing clone:
-        git fetch C:\Users\victo\mihomo-backups\mihomo-20261010-2345.bundle 'refs/*:refs/backup/*'
+        git fetch %USERPROFILE%\mihomo-backups\mihomo-20261010-2345.bundle 'refs/*:refs/backup/*'
 
     Why a bundle rather than copying `.git`: it is a single file (safe to drop in
     OneDrive or on a USB stick - no half-written object files), it is checkable
@@ -20,7 +20,7 @@
     like a usable backup.
 
 .PARAMETER Destination
-    Folder to write bundles into. Defaults to C:\Users\victo\mihomo-backups.
+    Folder to write bundles into. Defaults to %USERPROFILE%\mihomo-backups.
 
 .PARAMETER Keep
     How many bundles to keep, newest first. Default 5.
@@ -31,7 +31,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string] $Destination = 'C:\Users\victo\mihomo-backups',
+    [string] $Destination = (Join-Path $env:USERPROFILE 'mihomo-backups'),
     [ValidateRange(1, 100)] [int] $Keep = 5
 )
 
@@ -42,7 +42,7 @@ function Get-GitExe {
     $cmd = Get-Command git -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
     foreach ($p in @(
-            'C:\Users\victo\tools\PortableGit\cmd\git.exe',
+            (Join-Path $env:USERPROFILE 'tools\PortableGit\cmd\git.exe'),
             "$env:ProgramFiles\Git\cmd\git.exe",
             "${env:ProgramFiles(x86)}\Git\cmd\git.exe")) {
         if (Test-Path -LiteralPath $p) { return $p }

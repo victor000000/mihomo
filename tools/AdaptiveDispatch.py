@@ -167,11 +167,32 @@ def prefer_nonstandby(scores, region, policy):
     return dict(scores)
 
 
+def order_uplinks(existing, adapters):
+    """Reorder managed slots while preserving explicitly placed additional paths."""
+    ordered = ['WAN-' + adapter for adapter in adapters]
+    positions = [i for i, member in enumerate(existing) if member in ordered]
+    if not positions:
+        index = existing.index('DIRECT') if 'DIRECT' in existing else len(existing)
+        return existing[:index] + ordered + existing[index:]
+    remaining = iter(ordered)
+    result = []
+    for index, member in enumerate(existing):
+        if member not in ordered:
+            result.append(member)
+        elif index == positions[-1]:
+            result.extend(remaining)
+        else:
+            replacement = next(remaining, None)
+            if replacement:
+                result.append(replacement)
+    return result
+
+
 def apply_policy(config, policy):
     """A narrow, idempotent transformation; never regenerate app-specific policy."""
     validate_policy(policy)
     c = copy.deepcopy(config)
-    # Mihomo uses full subscription URLs as database keys when ETag caching is enabled.
+    # Do not persist credential-bearing subscription URLs in the ETag database.
     c['etag-support'] = False
     # Keep logical path names and saved application selections stable when a
     # physical tethering device is replaced. Also cover provider overrides.
@@ -205,9 +226,11 @@ def apply_policy(config, policy):
         # Base proxy servers need stable transport; destination hashing for
         # ordinary direct traffic must not rotate their carrier on each dial.
         uplink = dict(name='PROXY-UPLINK', type='fallback',
-                      proxies=['WAN-' + a for a in policy['proxyUplinkOrder']],
                       url='https://www.baidu.com/', interval=30, timeout=4000,
                       lazy=False, **{'expected-status': '200-399'})
+        previous = next((g for g in c['proxy-groups'] if g['name'] == 'PROXY-UPLINK'), {})
+        uplink.update(previous)
+        uplink['proxies'] = order_uplinks(previous.get('proxies', []), policy['proxyUplinkOrder'])
         c['proxy-groups'] = [g for g in c['proxy-groups'] if g['name'] != 'PROXY-UPLINK']
         c['proxy-groups'].append(uplink)
         for node in c['proxies']:
@@ -298,13 +321,15 @@ def apply_policy(config, policy):
     fallback_order = policy.get('fallbackOrder', list(ADAPTERS))
     if sorted(fallback_order) != sorted(ADAPTERS):
         raise ValueError('fallbackOrder must list every managed adapter exactly once')
-    if 'WAN' in enabled:
-        dispatch = groups['DISPATCH']
-        dispatch.update(type='fallback', proxies=['WAN-ACTIVE'] + ['WAN-' + a for a in fallback_order] + ['DIRECT'])
+    dispatch = groups['DISPATCH']
+    if 'WAN' in enabled or 'WAN-ACTIVE' in dispatch.get('proxies', []):
+        members = [n for n in dispatch.get('proxies', []) if n != 'WAN-ACTIVE']
+        if 'DIRECT' not in members:
+            members.append('DIRECT')
+        ordered = order_uplinks(members, fallback_order)
+        dispatch.update(type='fallback', proxies=(['WAN-ACTIVE'] if 'WAN' in enabled else []) + ordered)
         for key in ('strategy', 'tolerance', 'use', 'filter'):
             dispatch.pop(key, None)
-    elif 'WAN-ACTIVE' in groups['DISPATCH'].get('proxies', []):
-        groups['DISPATCH']['proxies'] = ['WAN-'+a for a in fallback_order] + ['DIRECT']
     preferred = policy.get('preferredBulkRegion', 'TOKYO') + '-POOL'
     for name in ('AUTO', 'DATA'):
         g = groups.get(name)

@@ -11,10 +11,10 @@
 Describe 'Scoped stack stop with mocked process snapshots and termination' {
     BeforeEach {
         $script:initial = @(
-            (New-StopProcessFixture 10 1 pwsh.exe 'pwsh -File C:\fixture\src\proxy\AliyunTunnel.ps1')
+            (New-StopProcessFixture 10 1 pwsh.exe 'pwsh -File C:\fixture\tools\Watch-CodexCloudTunnel.ps1')
             (New-StopProcessFixture 11 10 ssh.exe 'ssh tunnel child')
             (New-StopProcessFixture 20 1 ssh.exe 'unrelated ssh session')
-            (New-StopProcessFixture 30 1 pwsh.exe 'pwsh -File C:\fixture\src\monitor\BootAudit.ps1')
+            (New-StopProcessFixture 30 1 pwsh.exe 'pwsh -File C:\fixture\tools\Watch-MihomoBoot.ps1')
             (New-StopProcessFixture 31 30 hypomux.exe '' 'C:\Program Files\HypoMux\hypomux.exe')
             (New-StopProcessFixture 32 31 hypomux-engine.exe '' 'C:\Program Files\HypoMux\bin\hypomux-engine.exe')
             (New-StopProcessFixture 33 32 sing-box.exe 'HypoMux child')

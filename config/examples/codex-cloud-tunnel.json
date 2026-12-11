@@ -1,5 +1,5 @@
 {
-  "enabled": true,
+  "enabled": false,
   "hostname": "codex-cloud-backend.chatgpt.com",
   "device": "CodexCloud",
   "egressPort": 19989,

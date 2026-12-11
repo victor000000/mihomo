@@ -119,13 +119,14 @@ function Get-StackOwnedProcess {
     param([object[]] $Processes, [Parameter(Mandatory)][string] $RepoRoot, [int] $ExcludeId = 0,
           [bool] $IncludeHypoMux = $true)
     $root = $RepoRoot.Replace('/', '\').TrimEnd('\')
-    $scripts = @('runtime\mihomo-supervisor.ps1', 'src\proxy\AliyunTunnel.ps1',
-        'src\proxy\Watch-Adapters.ps1', 'src\proxy\Update-AutoLearnRules.ps1',
-        'src\dashboard\Server.ps1', 'src\dashboard\Collector.ps1',
-        'src\monitor\StatusWindow.ps1', 'src\monitor\BootAudit.ps1',
-        'src\monitor\Watch-Boot.ps1', 'src\hotspot\Hotspot.ps1',
+    $scripts = @('runtime\mihomo-supervisor.ps1', 'src\proxy\Update-AutoLearnRules.ps1',
+        'src\dashboard\Server.ps1', 'src\dashboard\Collector.ps1', 'src\hotspot\Hotspot.ps1',
         'tools\Mihomo-Startup.ps1', 'tools\Watch-MihomoBoot.ps1',
-        'tools\Start-MihomoHotspot.ps1')
+        'tools\Start-MihomoHotspot.ps1', 'tools\Serve-Pac.ps1',
+        'tools\Watch-NetworkDiagnostics.ps1', 'tools\Watch-MihomoAdapters.ps1',
+        'tools\Watch-CodexCloudTunnel.ps1')
+    # Long-running Python helpers, matched by their full script path as an argument.
+    $pythonScripts = @('tools\AdaptiveDispatch.py', 'tools\ObserveThetaNetwork.py')
     $executables = @("$root\runtime\mihomo.exe", "$root\runtime\sing-box.exe",
         'C:\Program Files\HypoMux\hypomux.exe', 'C:\Program Files\HypoMux\bin\hypomux-engine.exe')
     $protected = @{}
@@ -149,6 +150,14 @@ function Get-StackOwnedProcess {
         if ($p.ProcessId -eq $ExcludeId -or $protected.ContainsKey([int]$p.ProcessId)) { continue }
         $path = "$($p.ExecutablePath)".Replace('/', '\')
         if ($path -in $executables) { $owned[[int]$p.ProcessId] = $p; continue }
+        if ($p.Name -in @('python.exe', 'pythonw.exe')) {
+            $command = "$($p.CommandLine)".Replace('/', '\')
+            foreach ($scriptPath in $pythonScripts) {
+                $pattern = '(?i)(?:^|\s)"?' + [regex]::Escape("$root\$scriptPath") + '"?(?=\s|$)'
+                if ($command -match $pattern) { $owned[[int]$p.ProcessId] = $p; break }
+            }
+            continue
+        }
         if ($p.Name -notin @('pwsh.exe', 'powershell.exe', 'conhost.exe')) { continue }
         foreach ($scriptPath in $scripts) {
             if (Test-ScriptFileCommandLine -CommandLine "$($p.CommandLine)" -ScriptPath "$root\$scriptPath") {

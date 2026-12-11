@@ -20,8 +20,8 @@ for($i=1;$i -le $Samples;$i++){
     "$(Get-Date -Format o) sample=$i proxy=$name delay=$($r.delay)ms" | Add-Content "$dir\health.log" -Encoding UTF8
    }catch{Write-RebootTrace $trace 'proxy-probe' @{Sample=$i;Proxy=$name;Success=$false;Error=$_.Exception.Message};"$(Get-Date -Format o) sample=$i proxy=$name error=$($_.Exception.Message)" | Add-Content "$dir\health.log" -Encoding UTF8}
   }
-  $p=Start-Process "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -WindowStyle Hidden -PassThru `
-   -ArgumentList "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$root\src\hotspot\Hotspot.ps1`" status" `
+  $p=Start-Process "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoNewWindow -PassThru `
+   -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$root\src\hotspot\Hotspot.ps1`" status" `
    -RedirectStandardOutput "$dir\hotspot-$i.log" -RedirectStandardError "$dir\hotspot-$i.err"
   $null=$p.Handle
   if(-not $p.WaitForExit(15000)){$p.Kill();Write-RebootTrace $trace 'hotspot-probe' @{Sample=$i;TimedOut=$true};"Hotspot status timed out, sample=$i" | Add-Content "$dir\errors.log" -Encoding UTF8}

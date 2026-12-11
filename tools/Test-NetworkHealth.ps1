@@ -85,6 +85,8 @@ function Get-ListeningPorts {
     return $ports
 }
 
+$startedUtc = [datetime]::UtcNow
+$runTimer = [Diagnostics.Stopwatch]::StartNew()
 $script:ListenPorts = if($FunctionsOnly){@{}}else{Get-ListeningPorts}
 
 function Test-PortListening {
@@ -133,6 +135,23 @@ function Get-VerifiedRecoveryTime {
         return $when
     }catch{return $null}
 }
+
+function Save-NetworkHealthReport {
+    param([string] $Directory, [psobject] $Report)
+
+    Import-Module (Join-Path $Root 'src\NetStack\StateStore.psm1') -ErrorAction Stop
+    $lock = Enter-StateLock -Path (Join-Path $Directory '.write.lock') -TimeoutMilliseconds 2000
+    try {
+        $stamp = [datetime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff', [Globalization.CultureInfo]::InvariantCulture)
+        $name = "$stamp-$PID-$($Report.runId).json"
+        Write-AtomicJson -Path (Join-Path $Directory $name) -Value $Report -Depth 5
+        Get-ChildItem -LiteralPath $Directory -File -Filter '*.json' -ErrorAction Stop |
+            Where-Object Name -Match '^\d{8}-\d{6}-\d{3}-\d+(?:-[0-9a-f]{32})?\.json$' |
+            Sort-Object LastWriteTimeUtc, Name -Descending | Select-Object -Skip 60 |
+            Remove-Item -Force -ErrorAction Stop
+    } finally { $lock.Dispose() }
+}
+
 if($FunctionsOnly){return}
 
 # ---------------------------------------------------------------------------
@@ -282,21 +301,29 @@ if ($fails.Count -gt 0) {
     $exitCode = 0
 }
 
-    $payload = [pscustomobject]@{
-        verdict = $verdict
-        checked = (Get-Date).ToString('s')
-        host    = $env:COMPUTERNAME
-        summary = [pscustomobject]@{ ok = $oks.Count; warn = $warns.Count; fail = $fails.Count; skip = $skips.Count }
-        checks  = $script:Results
+$completedUtc = [datetime]::UtcNow
+$payload = [pscustomobject]@{
+    schemaVersion = 1
+    runId = [guid]::NewGuid().ToString('N')
+    verdict = $verdict
+    exitCode = $exitCode
+    checked = $completedUtc.ToLocalTime().ToString('s')
+    startedUtc = $startedUtc.ToString('o')
+    completedUtc = $completedUtc.ToString('o')
+    durationMs = $runTimer.ElapsedMilliseconds
+    host = $env:COMPUTERNAME
+    probeOptions = [pscustomobject]@{
+        quick = [bool]$Quick
+        timeoutSec = $TimeoutSec
+        warningWindowMin = $WarnWindowMin
     }
+    summary = [pscustomobject]@{ ok = $oks.Count; warn = $warns.Count; fail = $fails.Count; skip = $skips.Count }
+    checks = $script:Results
+}
 # Save each diagnostic run, including failures; retain the latest 60 reports.
 # Log failures must not change the connectivity verdict or exit code.
 try {
-    $historyDir = Join-Path $Root 'state\network-health'
-    New-Item -ItemType Directory -Path $historyDir -Force -ErrorAction Stop | Out-Null
-    $reportPath = Join-Path $historyDir ((Get-Date -Format 'yyyyMMdd-HHmmss-fff') + "-$PID.json")
-    $payload | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reportPath -Encoding UTF8 -ErrorAction Stop
-    Get-ChildItem -LiteralPath $historyDir -Filter '*.json' | Sort-Object Name -Descending | Select-Object -Skip 60 | Remove-Item -Force -ErrorAction Stop
+    Save-NetworkHealthReport -Directory (Join-Path $Root 'state\network-health') -Report $payload
 } catch { Write-Warning "Health report could not be saved: $($_.Exception.Message)" }
 if ($Json) {
     $payload | ConvertTo-Json -Depth 5

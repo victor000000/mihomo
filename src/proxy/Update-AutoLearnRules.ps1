@@ -61,9 +61,9 @@
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [string] $MihomoDir      = 'C:\Users\victo\mihomo\runtime',
+    [string] $MihomoDir      = (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'runtime'),
     [string] $MihomoApi      = 'http://127.0.0.1:9097',
-    [string] $ProjectRoot    = 'C:\Users\victo\mihomo',
+    [string] $ProjectRoot    = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent),
     # Overrides for testing: a test can relocate the state, the log and the rule files, and must
     # still load the module and read mihomo's log from their REAL locations. Without these,
     # `-ProjectRoot <tempdir>` alone broke `Import-Module` (measured 2026-10-12 while writing

@@ -1,0 +1,39 @@
+{
+  "enabled": true,
+  "slots": 24,
+  "pollSeconds": 10,
+  "logSeconds": 30,
+  "rebalanceSeconds": 300,
+  "staleHealthSeconds": 100,
+  "ewmaAlpha": 0.2,
+  "capacitiesMbps": {
+    "WAN": {
+      "win_turbo_phone": 1,
+      "pisen_2026_10": 1,
+      "jd_5G": 1,
+      "pisen_2026_03": 1
+    },
+    "LA": {
+      "win_turbo_phone": 1,
+      "pisen_2026_10": 1,
+      "jd_5G": 1,
+      "pisen_2026_03": 1
+    },
+    "TOKYO": {
+      "win_turbo_phone": 1,
+      "pisen_2026_10": 1,
+      "jd_5G": 1,
+      "pisen_2026_03": 1
+    }
+  },
+  "proxyUplinkOrder": [
+    "win_turbo_phone",
+    "pisen_2026_10",
+    "jd_5G",
+    "pisen_2026_03"
+  ],
+  "adapterProxySources": {
+    "LA-win_turbo_phone": "hy2-upstream",
+    "BALANCED-pisen_2026_10": "hy2-tokyo"
+  }
+}

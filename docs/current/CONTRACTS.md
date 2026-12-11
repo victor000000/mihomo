@@ -1,5 +1,7 @@
 # Interfaces contracts and provenance
 
+> Native workspace scope (reviewed 2026-11-07): these canonical interfaces are reconciled with the sanitized toolkit source. This working tree also contains pending implementation and private deployment evidence. Runtime state is unverified here; source CI does not certify this checkout. See the native scope notes in Development and the documentation index.
+
 [Documentation index](../README.md) · [Operations](OPERATIONS.md) · [Development](DEVELOPMENT.md)
 
 ## Configuration comparison

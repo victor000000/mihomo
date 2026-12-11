@@ -8,8 +8,8 @@ Start-Transcript "$dir\transcript.log" -Force | Out-Null
 try {
  # Use a child process: Hotspot.ps1 uses exit codes for failed recovery.
  $p=Start-Process "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" `
-  -ArgumentList "-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$root\src\hotspot\Hotspot.ps1`" ensure" `
-  -WindowStyle Hidden -PassThru -RedirectStandardOutput "$dir\stdout.log" -RedirectStandardError "$dir\stderr.log"
+  -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$root\src\hotspot\Hotspot.ps1`" ensure" `
+  -NoNewWindow -PassThru -RedirectStandardOutput "$dir\stdout.log" -RedirectStandardError "$dir\stderr.log"
  Write-RebootTrace $trace 'hotspot-child-started' @{Pid=$p.Id}
  $null=$p.Handle
  if(-not $p.WaitForExit(180000)){

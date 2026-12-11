@@ -17,8 +17,7 @@ Shared ICS adapter exclusions during rebuild remain deferred. Automatically infe
 - `tools/Attest-Config.py`: offline comparison with redacted section summaries and SHA-256 byte fingerprints.
 - `tests/gateway/test_config_attestation.py`: formatting, rule precedence, proxy changes, redaction, malformed inputs, CLI failures and boolean/number distinctions.
 - `VERSION`: initial toolkit version, included by the source bundle builder.
-- The verified sanitized publication baseline already contains the compatible observer syntax and typed JSON timestamp fix. Those prerequisites were retained. Added offset-timestamp coverage and unique per-fixture route-guard mutexes for parallel engine isolation.
-- CI now verifies packaged source hashes and VERSION, then runs Pester, Python and Node suites on the extracted source with explicitly installed dependencies.
+- `tools/Watch-NetworkDiagnostics.ps1`: replace a PowerShell 7 ternary with equivalent syntax accepted by Windows PowerShell 5.1. Running observer processes were not restarted.
 
 ## Usage
 
@@ -30,8 +29,4 @@ PyYAML is already pinned in `tests/requirements.txt`. Output may be redirected t
 
 ## Validation
 
-Validation results and publication provenance are recorded in [the dated verification note](../verification/2026-11-07-toolkit-0.0.3-publication.md). No deployment, repair, terminal-status requests, market requests, adapter manipulation or session interruption is part of this release review.
-
-## Documentation maintenance
-
-The subsequent [documentation audit](../verification/2026-11-07-documentation-audit.md) reconciles current guides and interface descriptions without changing the 0.0.3 implementation contract or rewriting the dated release verification record. Its coverage and remaining limitations are separate from deployment acceptance.
+Validation results and remaining repository-wide blockers are recorded in the accompanying dated verification note. No deployment, repair, terminal-status requests, market requests, adapter manipulation or session interruption is part of this release review.

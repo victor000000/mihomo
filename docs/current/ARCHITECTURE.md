@@ -1,5 +1,7 @@
 # Architecture
 
+> Native workspace scope (reviewed 2026-11-07): these canonical interfaces are reconciled with the sanitized toolkit source. This working tree also contains pending implementation and private deployment evidence. Runtime state is unverified here; source CI does not certify this checkout. See the native scope notes in Development and the documentation index.
+
 [Documentation index](../README.md) · [Configuration](CONFIGURATION.md) · [Operations](OPERATIONS.md)
 
 ## Traffic and trust boundaries
@@ -54,5 +56,7 @@ Route changes require a continuously observed stable idle inventory for 120 seco
 ## Known limitations and proposals
 
 ICS sharing has historically conflicted with interface-bound traffic on the shared adapter. Actual ownership must be inspected; the configured hotspot preference is not proof of Windows state. The generator still includes every managed adapter in relevant providers. `initialEligible` and putting an adapter last do not implement a hard shared-adapter exclusion.
+
+The hotspot controller reads the public sharing owner through `HNetCfg.HNetShare`. IPv4 forwarding alone cannot identify that owner because tunnels such as `CodexCloud` also forward traffic. If ICS inspection fails or reports ambiguous ownership, the controller retains its saved uplink as a fallback; that saved value is not a fresh observation.
 
 Explicit ownership-aware exclusion during rebuild remains a proposal, not an implemented guarantee. No bandwidth, client Wi-Fi speed, broker login, terminal data freshness, physical replug or reboot acceptance is inferred from source tests. Historical calibration values are scheduling inputs, not current capacity certificates.

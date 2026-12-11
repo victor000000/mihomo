@@ -27,7 +27,7 @@ param(
 )
 
 $UA    = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
-$SECUA = 'SmartDNS-Research/1.0 (contact: victor000000@gmail.com)'   # SEC 要求带联系方式
+$SECUA = "SmartDNS-Research/1.0 (contact: $(if ($env:SEC_CONTACT) { $env:SEC_CONTACT } else { 'set SEC_CONTACT' }))"   # SEC 要求带联系方式
 $sym   = $Symbol.ToUpper()
 
 function Hdr($t) { Write-Host ""; Write-Host "===== $t =====" -ForegroundColor Cyan }

@@ -4,18 +4,17 @@
 # the proxy itself.
 $ErrorActionPreference = 'Continue'
 
-$Dir     = 'C:\Users\victo\mihomo\runtime'
+$Dir     = $PSScriptRoot
 $Exe     = "$Dir\mihomo.exe"
 $Cfg     = "$Dir\config.yaml"
 $LogFile = "$Dir\mihomo-supervisor.log"
 $Root    = Split-Path $PSScriptRoot -Parent
-Import-Module "$PSScriptRoot\..\src\NetStack\RebootTrace.psm1" -Force
-$trace=New-RebootTrace $Root 'proxy-supervisor'
 
 
 function Write-SupLog([string]$msg) {
+    # The trace is optional: a missing RebootTrace module must not silence the plain log.
+    try { Write-RebootTrace $trace 'supervisor-event' @{Message=$msg} } catch { }
     try {
-        Write-RebootTrace $trace 'supervisor-event' @{Message=$msg}
         Add-Content -LiteralPath $LogFile -Encoding UTF8 `
             -Value ('{0}  {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg)
     } catch { }
@@ -39,7 +38,8 @@ function Get-HelperProcesses([string]$pattern) {
 }
 
 function Start-HiddenPowerShell([string]$scriptPath,[string]$label) {
-    $pwsh = 'C:\Program Files\PowerShell\7\pwsh.exe'
+    $pwsh = Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe'
+    if (!(Test-Path -LiteralPath $pwsh)) { $pwsh = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe' }
     try {
         Start-Process "$env:WINDIR\System32\conhost.exe" -WindowStyle Hidden -ArgumentList `
             "--headless `"$pwsh`" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$scriptPath`"" | Out-Null
@@ -54,11 +54,17 @@ function Start-HiddenPowerShell([string]$scriptPath,[string]$label) {
 $script:lastHelperState = ''
 $script:lastPacAttempt  = [datetime]::MinValue
 $script:lastDiagAttempt = [datetime]::MinValue
+$script:lastYoutubeCheck = [datetime]::MinValue
 
 # Sidecars are recreatable and independent: the PAC server serves phone/hotspot clients, the
 # observer writes per-boot JSONL evidence. Neither is required for local proxying to work.
 function Ensure-Helpers {
     try {
+        if ((Test-Path -LiteralPath (Join-Path $Root 'state\service-recovery\youtube-warp.enabled')) -and
+            (Get-Date) - $script:lastYoutubeCheck -ge [TimeSpan]::FromMinutes(2)) {
+            $script:lastYoutubeCheck = Get-Date
+            [void](Start-HiddenPowerShell (Join-Path $Root 'tools\Start-YoutubeWarp.ps1') 'YouTube fallback check')
+        }
         $pacListening = @(Get-NetTCPConnection -State Listen -LocalPort 8080 -ErrorAction SilentlyContinue).Count -gt 0
         $pacCount     = @(Get-HelperProcesses 'Serve-Pac.ps1').Count
         $diagCount    = @(Get-HelperProcesses 'Watch-NetworkDiagnostics.ps1').Count
@@ -86,12 +92,17 @@ function Ensure-Helpers {
     }
 }
 
-# A foreign listener on 7897 is a documented failure mode: mihomo cannot bind and the
-# supervisor loop would otherwise stay silent forever. Report it once per owner.
-function Get-ProxyListener {
-    @(Get-NetTCPConnection -State Listen -LocalPort 7897 -ErrorAction SilentlyContinue)
+function Test-SupervisedListener($Listeners) {
+    $owners = @($Listeners.OwningProcess | Sort-Object -Unique)
+    if ($owners.Count -ne 1 -or 7897 -notin $Listeners.LocalPort -or 9097 -notin $Listeners.LocalPort) { return $false }
+    $process = Get-CimInstance Win32_Process -Filter "ProcessId=$($owners[0])" -ErrorAction Stop
+    $pattern = '(?i)(?:^|\s)-f\s+"?' + [regex]::Escape($Cfg) + '"?(?:\s|$)'
+    return $process.ExecutablePath -eq $Exe -and $process.CommandLine -match $pattern
 }
 
+if ($MyInvocation.InvocationName -eq '.') { return }
+Import-Module "$PSScriptRoot\..\src\NetStack\RebootTrace.psm1" -Force
+$trace=New-RebootTrace $Root 'proxy-supervisor'
 Write-SupLog "supervisor start (pid $PID)"
 try { Write-SupLog "Windows boot=$((Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('o')); configSHA256=$((Get-FileHash $Cfg).Hash)" } catch { Write-SupLog "Startup metadata unavailable: $($_.Exception.Message)" }
 
@@ -111,16 +122,22 @@ $lastDispatchCheck = [datetime]::MinValue
 $lastControlCheck = [datetime]::MinValue
 Ensure-Helpers
 while ($true) {
-    $inUse = Get-ProxyListener
+    try {
+        $inUse = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object { $_.LocalPort -in 7897,9097 })
+        $owned = $inUse.Count -and (Test-SupervisedListener $inUse)
+    } catch {
+        Write-SupLog 'Could not determine gateway port ownership. Will recheck.'
+        Start-Sleep -Seconds 15
+        continue
+    }
     if ($inUse) {
         $owner = (@($inUse.OwningProcess | Sort-Object -Unique) -join ',')
-        if ($owner -ne $lastOwner) {
-            $ownerName = ''
-            try { $ownerName = (@($inUse.OwningProcess | Sort-Object -Unique | ForEach-Object { (Get-Process -Id $_ -ErrorAction Stop).ProcessName }) -join ',') } catch { }
-            Write-SupLog "Proxy listener already present; owner PID=$owner process=$ownerName"
-            if ($ownerName -and $ownerName -notmatch 'mihomo') { Write-SupLog "WARNING: port 7897 is held by '$ownerName', not mihomo; proxy traffic is not handled by this project" }
-            $lastOwner = $owner
+        $identity = "$owner (both project ports=$owned)"
+        if ($identity -ne $lastOwner) {
+            Write-SupLog "Gateway listener PID=$identity"
+            $lastOwner = $identity
         }
+        if (!$owned) { Start-Sleep -Seconds 15; continue }
         if (((Get-Date) - $lastControlCheck).TotalSeconds -ge 60) {
             try { $version = (Invoke-RestMethod 'http://127.0.0.1:9097/version' -TimeoutSec 4).version } catch { $version = "unreachable: $($_.Exception.Message)" }
             Write-SupLog "controller check: $version"
@@ -145,6 +162,7 @@ while ($true) {
     $lineCount = 0
     & $Exe -d $Dir -f $Cfg 2>&1 | ForEach-Object {
         $lineCount++
+        if (($lineCount % 128) -eq 0) { Rotate-Log "$Dir\mihomo.log" 20MB }
         try { Add-Content -LiteralPath "$Dir\mihomo.log" -Encoding UTF8 -Value $_ } catch { }
     }
     $sw.Stop()

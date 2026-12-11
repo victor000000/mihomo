@@ -27,7 +27,7 @@ $trace=New-RebootTrace $root 'pac-server'
 
 $pacPath  = Join-Path $PSScriptRoot '..\state\proxy.pac'
 $logPath  = Join-Path $PSScriptRoot '..\state\pac-server.log'
-$mihomoCfg = 'C:\Users\victo\mihomo\runtime\config.yaml'
+$mihomoCfg = Join-Path $PSScriptRoot '..\runtime\config.yaml'
 $port     = 8080
 
 $baseDirect = @(

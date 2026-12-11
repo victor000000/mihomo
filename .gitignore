@@ -45,36 +45,12 @@ tmp-*.conf
 proxyoverride-backup.txt
 sysproxy-backup-before-mihomo.txt
 
-# --- runtime/ : the deployed mihomo install ----------------------------------
-# Source that lives in here (mihomo-supervisor.ps1) IS versioned. Everything the
-# install ships or the run produces is not:
-#   * mihomo.exe is 61 MB and GeoSite.dat another 4 MB - not repository content;
-#   * config.yaml is excluded ON PURPOSE. The live file carries the shadowsocks
-#     and hysteria2 passwords, and this repo's rule is that secrets are never
-#     committed. The cost is that the hand-written half of that config (DNS
-#     policy, rules, group order) is not versioned either; see README.
-runtime/mihomo.exe
-runtime/*.exe
-runtime/*.dat
-runtime/cache.db
-runtime/mihomo.err
-runtime/*.log.old
-runtime/config.yaml
-runtime/config.yaml.*
-# The switch's own artefacts: `-DryRun` writes config.hypomux-dryrun.yaml beside
-# the live config (mihomo resolves ./providers relative to it), and a backup taken
-# by hand gets a suffix. Both carry the live secrets, so both stay out of git.
-runtime/config.hypomux-*.yaml
-runtime/config.yaml.pre-*
-runtime/providers/
-runtime/rules/
-# Archived standalone sing-box capture experiment. Current egress capture is
-# owned by HypoMux's separately installed TUN/engine, not these local binaries.
-runtime/sing-box/
-# The dashboard mihomo serves at /ui/ is a 2.5 MB vendored download, not repo
-# content: fetch or update it with tools\Install-Metacubexd.ps1.
-runtime/ui/
-runtime/ui.staging/
+# The supervisor is the only maintained file inside the provisioned runtime.
+/runtime/*
+!/runtime/mihomo-supervisor.ps1
+
+# Local measurements, captures and operator scratch scripts.
+/out/
 
 # --- OS / editor -------------------------------------------------------------
 Thumbs.db
@@ -88,10 +64,6 @@ desktop.ini
 # Module analysis cache
 *.psd1.bak
 testResults.xml
-
-# TUN driver: a third-party binary, copied in beside mihomo.exe (see docs).
-# Required by tun: and deliberately not vendored in this repository.
-/runtime/wintun.dll
 
 # --- Upstream source reference ------------------------------------------------
 # mihomo-src/ is a full clone of MetaCubeX/mihomo kept for reading source and
@@ -113,3 +85,9 @@ testResults.xml
 /source-manifest.json
 __pycache__/
 *.py[cod]
+
+# Live per-machine policies; only config/examples/ is published.
+/config/mihomo-adapters.json
+/config/network-architecture.json
+/config/dispatch-policy.json
+/config/codex-cloud-tunnel.json

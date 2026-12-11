@@ -2,13 +2,13 @@ import importlib.util
 import collections
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
-import sys
 from unittest.mock import Mock, patch
 
 if sys.platform == 'win32':
-    raise unittest.SkipTest('Passive observer requires Linux/WSL; covered by the Linux CI job')
+    raise unittest.SkipTest('The passive network observer uses Linux process and file-lock interfaces.')
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location('theta_observer', ROOT/'tools/ObserveThetaNetwork.py')

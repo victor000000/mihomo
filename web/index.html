@@ -288,7 +288,7 @@ async function tick(){
 
   /* ---- tunnel ---- */
   const t = d.tunnel || {};
-  dot('#d-tunnel', t.state);
+  dot('#d-tunnel', t.state==='retired' ? 'idle' : t.state);
   $('#tunnel-kv').innerHTML =
     row('task', `<span class="tag ${t.task==='Running'?'ok':'bad'}">${esc(t.task)}</span>`) +
     row('port 1080', t.port ? '<span class="tag ok">LISTEN</span>' : '<span class="tag bad">down</span>') +

@@ -279,27 +279,12 @@ function Get-TetherManagerFor([string]$Name, $Candidates) {
 }
 
 <#
-    The shared uplink as ICS actually configured it. ICS enables IPv4
-    forwarding on its public interface (and on the AP adapter), so the
-    non-AP adapter with forwarding on is the link client traffic leaves by.
-    That is the only trustworthy readout: the tethering API reports success
-    for either link, and the persisted choice can be stale after a manual
-    start from Windows Settings.
+    Read ICS's public sharing owner. IPv4 forwarding alone is ambiguous:
+    CodexCloud and other tunnels can forward without being the shared uplink.
+    Leave unknown ownership empty so callers can retain the saved choice.
 #>
 function Get-ObservedUplink {
-    $apIndexes = @()
-    try {
-        $apIndexes = @(Get-NetIPAddress -AddressFamily IPv4 -IPAddress '192.168.137.1' -ErrorAction Stop |
-            ForEach-Object { [int]$_.InterfaceIndex })
-    } catch { }
-    try {
-        foreach ($i in @(Get-NetIPInterface -AddressFamily IPv4 -ErrorAction Stop)) {
-            if ([string]$i.Forwarding -ne 'Enabled') { continue }
-            if ($apIndexes -contains [int]$i.InterfaceIndex) { continue }
-            return [string]$i.InterfaceAlias
-        }
-    } catch { }
-    return ''
+    return (Get-HotspotSharedUplink)
 }
 
 function Format-HotspotBytes([long]$n) {
@@ -519,7 +504,7 @@ function Show-Status($mgr) {
     $snapshot = New-HotspotSnapshot -State ([string]$state) -Ssid $cfg.Ssid -Band ([string]$cfg.Band) `
         -Authentication ([string]$cfg.AuthenticationKind) -MaxClients $mgr.MaxClientCount -Clients $clientArr `
         -SharingHealthy $icsOk -UptimeSeconds $apUp -LastStop $lastStop -IdleOff $idleLabel -Fingerprint $pfp `
-        -Uplink ([string]$hl.uplink) `
+        -Uplink $(if ($observedUplink) { $observedUplink } else { [string]$hl.uplink }) `
         -Enabled ([bool]$hl.enabled) -RestartPending ([bool]($hl.band_restart_pending -or $hl.restart_pending)) -Now $now
     Save-HState $hl
     try { Write-HotspotJson -Path $SnapshotFile -Value $snapshot }
@@ -896,7 +881,7 @@ if ($Action -eq 'watch') {
         $count++
         try {
             $null = & "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive `
-                -WindowStyle Hidden -ExecutionPolicy Bypass -File $PSCommandPath status 2>&1
+                -ExecutionPolicy Bypass -File $PSCommandPath status 2>&1
         } catch {
             Write-HLog "watch: sample failed - $($_.Exception.Message)"
         }
@@ -979,9 +964,13 @@ try {
         $adapter = New-HotspotAdapter $mgr
         $outcome = Invoke-HotspotCommand -Action $Action -Adapter $adapter -State $hs -PreferredBand $PreferredBand -RestartRequired $true -Now (Get-Date)
     }
-    if ($outcome.Success -and $Action -ne 'stop') {
-        $appliedUplink = Get-ObservedUplink
-        if (-not $appliedUplink) { $appliedUplink = $target }
+    if ($outcome.Success -and $outcome.State -eq 'On') {
+        $verifiedUplink = Get-ObservedUplink
+        $appliedUplink = $verifiedUplink
+        if (-not $appliedUplink) {
+            # Selecting a preferred profile during a healthy no-op does not move ICS.
+            $appliedUplink = if ($outcome.Started) { $target } else { [string]$hs.uplink }
+        }
         $stateChanged = $false
         if ([string]$hs.uplink -ne $appliedUplink) {
             $hs.uplink = $appliedUplink
@@ -993,8 +982,8 @@ try {
             $stateChanged = $true
         }
         if ($stateChanged) { Save-HState $hs }
-        if ($target -and $appliedUplink -and $appliedUplink -ne $target) {
-            Write-HLog ("uplink: requested '{0}' but ICS is sharing '{1}'" -f $target, $appliedUplink)
+        if ($target -and $verifiedUplink -and $verifiedUplink -ne $target) {
+            Write-HLog ("uplink: requested '{0}' but ICS is sharing '{1}'" -f $target, $verifiedUplink)
         }
     }
     Write-HLog ("{0}: success={1} reason={2} state={3} saved_band={4} fallback={5}" -f $Action, $outcome.Success, $outcome.Reason, $outcome.State, $outcome.SavedBand, $outcome.Fallback)

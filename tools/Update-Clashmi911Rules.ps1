@@ -38,8 +38,8 @@
 #>
 [CmdletBinding()]
 param(
-    [string] $ProviderPath = 'C:\Users\victo\mihomo\runtime\providers\clashmi.yaml',
-    [string] $OutPath      = 'C:\Users\victo\mihomo\runtime\rules\clashmi-911.yaml',
+    [string] $ProviderPath = (Join-Path $PSScriptRoot '..\runtime\providers\clashmi.yaml'),
+    [string] $OutPath      = (Join-Path $PSScriptRoot '..\runtime\rules\clashmi-911.yaml'),
     [string] $ProxyGroup   = 'OpenConnectUs911',
     [switch] $WhatIf
 )
