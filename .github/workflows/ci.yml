@@ -34,20 +34,29 @@ jobs:
           python -m unittest discover -s tests/gateway -p "test_*.py"
 
       - name: Bootstrap exact repository-local test dependencies
-        shell: ${{ matrix.powershell == '7' && 'pwsh' || 'powershell' }}
-        run: ./tools/Initialize-TestEnvironment.ps1
+        shell: pwsh
+        run: |
+          $engine = if ('${{ matrix.powershell }}' -eq '5.1') { 'powershell.exe' } else { 'pwsh.exe' }
+          & $engine -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./tools/Initialize-TestEnvironment.ps1
+          exit $LASTEXITCODE
 
       # One authoritative check entry point; includes syntax checks for root,
       # product, tools and tests. Config/domestic/mix/ignore and synthetic learner
       # guards are also ordinary Pester tests, not separate inline YAML programs.
       - name: Run repository checks
-        shell: ${{ matrix.powershell == '7' && 'pwsh' || 'powershell' }}
-        run: ./tools/Invoke-RepoChecks.ps1 -Quiet
+        shell: pwsh
+        run: |
+          $engine = if ('${{ matrix.powershell }}' -eq '5.1') { 'powershell.exe' } else { 'pwsh.exe' }
+          & $engine -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./tools/Invoke-RepoChecks.ps1 -Quiet
+          exit $LASTEXITCODE
 
       - name: Run hermetic tests
         id: tests
-        shell: ${{ matrix.powershell == '7' && 'pwsh' || 'powershell' }}
-        run: ./tests/Run-Tests.ps1 -CI -Verbosity Detailed
+        shell: pwsh
+        run: |
+          $engine = if ('${{ matrix.powershell }}' -eq '5.1') { 'powershell.exe' } else { 'pwsh.exe' }
+          & $engine -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./tests/Run-Tests.ps1 -CI -Verbosity Detailed
+          exit $LASTEXITCODE
 
       - name: Upload engine-scoped XML results
         if: always() && steps.tests.outcome != 'skipped'
